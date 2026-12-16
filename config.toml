@@ -18,6 +18,7 @@ external_links_no_referrer = true
 repository = "https://github.com/RustMC/RustMC"
 site_repository = "https://github.com/RustMC/rustmc.docs.io"
 sponsors = "https://github.com/sponsors/neonjava"
+discord = "https://discord.gg/8h6gsAFHTP"
 
 # Docs groups in menu order with the pixel icon (static/icons/) each shows;
 # names match the groups scripts/build_content.py assigns.
