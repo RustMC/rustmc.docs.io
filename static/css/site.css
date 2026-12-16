@@ -494,13 +494,6 @@ input {
   background-image: linear-gradient(var(--color-shade), var(--color-shade)), url("../tiles/deepslate.png");
 }
 
-.notice {
-  max-width: 68ch;
-  margin: 0 0 1.75rem;
-  padding: 0.75rem 1rem;
-  background: var(--color-raised);
-}
-
 .views {
   display: grid;
   grid-template-columns: 2fr 1fr;
@@ -535,16 +528,16 @@ input {
   color: var(--color-muted);
 }
 
-/* Nine plan phases in the nine slots of a hotbar */
+/* The steps of the plan as the slots of a hotbar */
 .hotbar {
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
+  grid-template-columns: repeat(8, 1fr);
   margin: 0 0 2.5rem;
   padding: var(--px);
   border: var(--px) solid var(--color-edge);
   background: var(--color-line);
   list-style: none;
-  counter-reset: phase -1;
+  counter-reset: step;
 }
 
 .slot {
@@ -558,14 +551,14 @@ input {
   box-shadow: inset var(--px) var(--px) 0 var(--color-bevel-dark);
   color: var(--color-slot-text);
   line-height: 1.25;
-  counter-increment: phase;
+  counter-increment: step;
 }
 
 .slot::before {
   font-family: var(--font-title);
   font-size: 2rem;
   line-height: 1;
-  content: counter(phase);
+  content: counter(step);
 }
 
 .slot-name {
@@ -588,7 +581,7 @@ input {
   color: var(--color-go-text);
 }
 
-.slot-started {
+.slot-next {
   background-image: linear-gradient(0deg, var(--color-accent) 0 calc(2 * var(--px)), transparent 0);
 }
 
@@ -609,6 +602,7 @@ input {
 }
 
 .built dd {
+  grid-column: 2;
   max-width: 68ch;
   margin: 0;
 }
@@ -996,7 +990,7 @@ pre code {
 
 @media (max-width: 64rem) {
   .hotbar {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .slot {
@@ -1016,6 +1010,10 @@ pre code {
   .shelf li,
   .views {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .built dd {
+    grid-column: 1;
   }
 
   .docs-menu {

@@ -22,15 +22,15 @@ sponsors = "https://github.com/sponsors/neonjava"
 # Docs groups in menu order with the pixel icon (static/icons/) each shows;
 # names match the groups scripts/build_content.py assigns.
 [[extra.doc_groups]]
-name = "Start"
+name = "Play and run a server"
 icon = "pickaxe"
 
 [[extra.doc_groups]]
-name = "Project"
+name = "How good is it?"
 icon = "map"
 
 [[extra.doc_groups]]
-name = "Internals"
+name = "Work on the code"
 icon = "gear"
 
 [[extra.doc_groups]]
@@ -38,13 +38,6 @@ name = "Decisions"
 icon = "book"
 
 [[extra.doc_groups]]
-name = "Milestones"
-icon = "flag"
-
-[[extra.doc_groups]]
 name = "Research"
 icon = "flask"
 
-[[extra.doc_groups]]
-name = "Community"
-icon = "heart"

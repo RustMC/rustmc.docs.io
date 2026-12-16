@@ -3,14 +3,10 @@ title = "RustMC"
 template = "index.html"
 
 [extra]
-# Release stage; README and SECURITY.md in the RustMC repository describe the
-# project as pre-alpha.
-stage = "pre-alpha"
+stage_text = "You can join, build, mine and talk with friends. It is not a full survival game yet, so do not trust it with a world you care about."
 headline = "A Minecraft server written in Rust"
 terrain_heading = "It grows real Minecraft worlds"
 terrain_text = "Give RustMC a seed and it builds the Overworld from the official game data: biomes, caves, ores, trees, plants and light. These pictures were taken in the official Java 26.3 client, connected to RustMC. Villages and other structures are not generated yet."
-# Shown until the main branch has the playable server with this terrain.
-pending_text = "The playable server and this terrain are in final review and reach the main branch step by step. The documentation here describes the main branch."
 loading_text = "One player joins an empty world and waits until everything around them has loaded. Shorter is better."
 loading_caveat = "The other servers also create structures and run mobs, which RustMC does not do yet, so this compares first loading only."
 origin_text = "RustMC is its own implementation. It is built from public documentation, the official data reports and comparisons with worlds made by the official server. It does not use code from other Minecraft servers, and the repository contains none of Mojang's code or data files."
