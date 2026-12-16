@@ -24,21 +24,22 @@ ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/RustMC/RustMC"
 DOCS_OUT = ROOT / "content" / "docs"
 UPDATES_OUT = ROOT / "content" / "updates"
-# The preview recording shown on the home page, copied from the RustMC repository.
-VIDEO_SOURCE = "assets/demos/rustmc-java-26.3-preview-2026-09-29.mp4"
-VIDEO_OUT = ROOT / "static" / "generated" / "preview.mp4"
 # Served compact commit list for searching all updates in the browser.
 SEARCH_OUT = ROOT / "static" / "generated" / "updates.json"
 # Commits per Updates page: short enough to scan, few enough pages to page through.
 UPDATES_PER_PAGE = 50
 DATA_OUT = ROOT / "data" / "generated"
 
+# How to run the playable server.
+SERVER_GUIDE = "docs/SERVER.md"
 # Docs groups in menu order, each with the pages it lists explicitly:
 # (slug, title, source path in RustMC, short description).
 GROUPS = [
     ("Start", [
         ("getting-started", "Getting started", "docs/DEVELOPMENT.md",
          "Build, test and run RustMC locally."),
+        ("server", "Running a server", SERVER_GUIDE,
+         "Set up the playable server, its settings and operators."),
         ("configuration", "Configuration", "config/rustmc.example.toml",
          "Every configuration key, from the example file."),
         ("commands", "Commands", "docs/COMMANDS.md",
@@ -76,6 +77,8 @@ GROUPS = [
         ("security", "Security", "SECURITY.md", "How to report vulnerabilities."),
     ]),
 ]
+# Pages listed only once the RustMC repository has them.
+OPTIONAL = {SERVER_GUIDE}
 # Longest description shown on a docs card.
 DESCRIPTION_CHARS = 160
 
@@ -107,7 +110,10 @@ def collect_docs(checkout):
                 source = f"{pages}/{path.name}"
                 docs.append((group, path.stem.lower(), title, source, first_paragraph(text)))
         else:
-            docs.extend((group, *page) for page in pages)
+            docs.extend(
+                (group, *page) for page in pages
+                if page[2] not in OPTIONAL or (checkout / page[2]).is_file()
+            )
     slugs = [slug for _, slug, _, _, _ in docs]
     duplicates = {slug for slug in slugs if slugs.count(slug) > 1}
     if duplicates:
@@ -211,6 +217,59 @@ def docs_pages(checkout, docs):
         )
 
 
+def phases(text, done, in_progress):
+    """The plan's phases in order, each done, started or planned."""
+    sentence = re.search(r"The plan has \w+ phases: (.+?)\.", " ".join(text.split()))
+    names = re.findall(r"(\d+) ([^,]+)", sentence.group(1)) if sentence else []
+    started = {int(number) for number in re.findall(r"\*\*Phase (\d+)", in_progress)}
+    return [
+        {
+            "number": int(number),
+            "name": name.strip(),
+            "state": "done" if index < done else "started" if int(number) in started else "planned",
+        }
+        for index, (number, name) in enumerate(names)
+    ]
+
+
+def first_sentence(text):
+    """The first sentence of a list entry, without a leading parenthesis."""
+    text = re.sub(r"\A\s*\([^)]*\)", "", " ".join(text.split())).lstrip(" .,:")
+    return re.split(r"(?<=[a-z0-9)`])\.\s+(?=[A-Z0-9`])", text, maxsplit=1)[0].rstrip(".") + "."
+
+
+def entries_of(section):
+    """A status section's bold-titled entries as title and first sentence."""
+    return [
+        {"title": " ".join(title.split()).rstrip("."), "text": first_sentence(body)}
+        for title, body in re.findall(
+            r"^- \*\*(.+?)\*\*(.*?)(?=^- |\Z)", section, re.S | re.M
+        )
+    ]
+
+
+def loading(checkout):
+    """The table that compares servers loading the same view, when
+    docs/BENCHMARKS.md has one: rows of name, seconds and the cells."""
+    text = (checkout / "docs" / "BENCHMARKS.md").read_text(encoding="utf-8")
+    table = re.search(r"^\| Server \|(.+)\n\|[-: |]+\|\n((?:\|.+\n?)+)", text, re.M)
+    if not table:
+        return {"columns": [], "rows": []}
+    rows = []
+    for line in table.group(2).splitlines():
+        name, *cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        seconds = re.search(r"[\d.]+", cells[0])
+        if seconds:
+            rows.append({"name": name, "seconds": float(seconds.group()), "cells": cells})
+    slowest = max((row["seconds"] for row in rows), default=1)
+    for row in rows:
+        row["share"] = max(1, round(100 * row["seconds"] / slowest))
+    return {
+        "columns": [cell.strip() for cell in table.group(1).strip().strip("|").split("|")],
+        "rows": rows,
+    }
+
+
 def status(checkout):
     text = (checkout / "docs" / "STATUS.md").read_text(encoding="utf-8")
     match = PROGRESS.search(text)
@@ -232,9 +291,17 @@ def status(checkout):
         "phases_total": total,
         "percent": round(100 * done / total),
         "updated": updated.group(1) if updated else "",
-        "done": rewrite_links(sections["Done"], "docs/STATUS.md"),
-        "in_progress": rewrite_links(sections["In progress"], "docs/STATUS.md"),
+        "phases": phases(text, done, sections["In progress"]),
+        "entries": [
+            {**entry, "text": rewrite_links(entry["text"], "docs/STATUS.md")}
+            for name in ("Done", "In progress")
+            for entry in entries_of(sections[name])
+        ],
         "next": rewrite_links(sections["Next"], "docs/STATUS.md"),
+        "loading": loading(checkout),
+        # Whether the branch already holds the server the home page describes.
+        "playable": (checkout / SERVER_GUIDE).is_file()
+        and 'terrain = "vanilla"' in (checkout / SERVER_GUIDE).read_text(encoding="utf-8"),
     }
 
 
@@ -332,10 +399,6 @@ def main():
     entries = updates(checkout)
     update_pages(entries)
     SEARCH_OUT.parent.mkdir(parents=True, exist_ok=True)
-    video = checkout / VIDEO_SOURCE
-    if not video.is_file():
-        fail(f"{VIDEO_SOURCE} is missing from the RustMC checkout")
-    shutil.copyfile(video, VIDEO_OUT)
     SEARCH_OUT.write_text(json.dumps(
         [[e["hash"], e["date"], e["subject"], e["url"]] for e in entries]
     ), encoding="utf-8")

@@ -4,9 +4,10 @@
 {% block title %}{{ section.title }}{% if paginator.current_index > 1 %}, page {{ paginator.current_index }}{% endif %} · {{ config.title }}{% endblock title %}
 {% block description %}{{ section.description }}{% endblock description %}
 {% block content %}
+<div class="panel">
 {%- set first_number = (paginator.current_index - 1) * paginator.paginate_by + 1 -%}
 <h1>{{ section.title }}</h1>
-<p class="lead">All {{ section.extra.total }} commits on the main branch, newest first, read from the repository's git history at build time. Page {{ paginator.current_index }} of {{ paginator.number_pagers }}.</p>
+<p class="intro">All {{ section.extra.total }} commits on the main branch, newest first, read from the repository's git history at build time. Page {{ paginator.current_index }} of {{ paginator.number_pagers }}.</p>
 <div class="filter search-updates" hidden>
   <label for="updates-search">Search all {{ section.extra.total }} commits</label>
   <input id="updates-search" type="search" autocomplete="off" data-search="{{ get_url(path='generated/updates.json') }}">
@@ -43,4 +44,5 @@
   </ul>
 </nav>
 {%- endif %}
+</div>
 {% endblock content %}

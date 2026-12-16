@@ -21,9 +21,11 @@ from pathlib import Path
 # (text token, background token) pairs the stylesheet uses for readable text.
 TEXT_PAIRS = [
     ("text", "page"), ("text", "surface"), ("text", "raised"),
-    ("muted", "page"), ("muted", "surface"), ("muted", "raised"),
-    ("accent", "page"), ("accent", "surface"), ("accent-strong", "surface"),
-    ("on-accent", "accent"), ("on-accent", "accent-strong"),
+    ("muted", "surface"), ("muted", "raised"),
+    ("accent", "surface"), ("accent", "raised"), ("accent-strong", "surface"),
+    ("sky-text", "sky"), ("sky-text", "sky-low"),
+    ("button-text", "button"), ("go-text", "go"),
+    ("slot-text", "slot"), ("footer-text", "footer"),
 ]
 AA_NORMAL_TEXT = 4.5
 REDIRECT = re.compile(r"http-equiv=\"?refresh", re.I)
@@ -98,7 +100,7 @@ class Page(HTMLParser):
             self.main = True
         if tag == "nav" and not attrs.get("aria-label"):
             self.navs_unlabelled += 1
-        if tag == "img" and attrs.get("alt") is None:
+        if tag == "img" and "alt" not in attrs:
             self.images_without_alt += 1
         if tag == "a":
             if "skip-link" in (attrs.get("class") or ""):
