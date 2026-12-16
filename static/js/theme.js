@@ -1,5 +1,5 @@
 /*
- * Theme toggle. Loaded in <head> so a saved choice applies before the first
+ * Day and night switch. Loaded in <head> so a saved choice applies before the first
  * paint; without a saved choice the system setting decides (see site.css).
  * The toggle button stays hidden when JavaScript does not run.
  */
@@ -26,8 +26,7 @@
 
   function show(button) {
     var dark = isDark();
-    button.setAttribute("aria-pressed", dark ? "true" : "false");
-    button.querySelector("[data-label]").textContent = dark ? "Dark" : "Light";
+    button.querySelector("[data-label]").textContent = dark ? "Switch to day" : "Switch to night";
   }
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -46,6 +45,7 @@
         // Storage can be unavailable; the choice then lasts for this page.
       }
       show(button);
+      document.dispatchEvent(new CustomEvent("themechange"));
     });
   });
 })();

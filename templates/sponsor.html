@@ -3,16 +3,17 @@
 {% block title %}{{ page.title }} · {{ config.title }}{% endblock title %}
 {% block description %}{{ page.description }}{% endblock description %}
 {% block content %}
+<div class="panel">
 {%- set sponsors = load_data(path="data/sponsors.json") -%}
 <h1>{{ page.title }}</h1>
 <div class="prose">{{ page.content | safe }}</div>
-<p><a class="button" href="{{ sponsors.url }}">Sponsor neonjava on GitHub</a></p>
+<p><a class="button button-go" href="{{ sponsors.url }}">Sponsor neonjava on GitHub</a></p>
 
 <h2>Tiers</h2>
 {%- if sponsors.tiers | length > 0 %}
-<ul class="grid">
+<ul class="tiers">
   {%- for tier in sponsors.tiers %}
-  <li class="card">
+  <li class="slab">
     <h3>{{ tier.name }}</h3>
     <p><strong>${{ tier.monthlyPriceInDollars }}{% if tier.isOneTime %} once{% else %} a month{% endif %}</strong></p>
     <div class="prose">{{ tier.description | markdown | safe }}</div>
@@ -33,4 +34,5 @@
 {%- else %}
 <p>No public sponsors yet.</p>
 {%- endif %}
+</div>
 {% endblock content %}

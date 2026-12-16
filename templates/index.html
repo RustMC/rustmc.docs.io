@@ -1,54 +1,98 @@
-{#- Home: what RustMC is, its measured status and where to go next. -#}
+{#- Home: a slice through a world, from the sky down to bedrock. -#}
 {% extends "base.html" %}
-{% block content %}
+{% block head %}<script src="{{ get_url(path='js/world.js') }}" defer></script>{% endblock head %}
+{% block body_class %}slice{% endblock body_class %}
+{% block main %}
 {%- set status = load_data(path="data/generated/status.json") -%}
-{%- set updates = get_section(path="updates/_index.md", metadata_only=true) -%}
-{%- set docs = get_section(path="docs/_index.md") -%}
-<section class="hero" aria-labelledby="hero-heading">
-  <div class="hero-text">
-    <p class="badge"><span class="badge-dot" aria-hidden="true"></span>{{ section.extra.stage }} · v{{ status.version }} · Java Edition 26.3</p>
-    <h1 id="hero-heading" class="headline">{{ section.extra.headline }}<span>{{ section.extra.headline_accent }}</span></h1>
-    <div class="lead">{{ section.content | safe }}</div>
+<section class="sky" aria-labelledby="hero-heading">
+  <canvas class="world" aria-hidden="true"></canvas>
+  <div class="wrap hero">
+    <h1 id="hero-heading">{{ section.extra.headline }}</h1>
+    <div class="hero-text">{{ section.content | safe }}</div>
     <div class="actions">
-      <a class="button" href="{{ get_url(path='@/docs/getting-started.md') }}">Get started</a>
-      <a class="button button-quiet" href="{{ config.extra.repository }}">View on GitHub</a>
+      <a class="button button-go" href="{% if status.playable %}{{ get_url(path='@/docs/server.md') }}{% else %}{{ get_url(path='@/docs/getting-started.md') }}{% endif %}">Run a server</a>
+      <a class="button" href="{{ config.extra.repository }}">Read the code</a>
+    </div>
+    <form class="seed" hidden>
+      <label for="seed">World seed</label>
+      <input id="seed" name="seed" type="text" inputmode="text" autocomplete="off" maxlength="32" value="2026">
+      <button class="button" type="submit">Grow world</button>
+    </form>
+  </div>
+</section>
+
+<section class="layer layer-dirt" aria-labelledby="terrain-heading">
+  <div class="wrap">
+    <div class="panel">
+      <h2 id="terrain-heading">{{ section.extra.terrain_heading }}</h2>
+      <p class="intro">{{ section.extra.terrain_text }}</p>
+      {%- if not status.playable %}
+      <p class="notice">{{ section.extra.pending_text }}</p>
+      {%- endif %}
+      <ul class="views">
+        {%- for view in section.extra.views %}
+        <li><figure>
+          <img src="{{ get_url(path='views/' ~ view.file) }}" width="1280" height="720" loading="lazy" alt="{{ view.alt }}">
+          <figcaption>{{ view.caption }}</figcaption>
+        </figure></li>
+        {%- endfor %}
+      </ul>
     </div>
   </div>
-  <figure class="hero-media">
-    <video src="{{ get_url(path='generated/preview.mp4') }}" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-describedby="preview-caption"></video>
-    <figcaption id="preview-caption">A Java 26.3 client exploring RustMC's terrain preview, recorded on 29 September 2026.</figcaption>
-  </figure>
 </section>
-<ul class="stats">
-  <li class="stat"><span class="stat-value">{{ status.percent }}%</span><span class="stat-label">{{ status.phases_complete }} of {{ status.phases_total }} plan phases complete</span></li>
-  <li class="stat"><span class="stat-value">{{ updates.extra.total }}</span><span class="stat-label">commits on main</span></li>
-  <li class="stat"><span class="stat-value">{{ docs.pages | length }}</span><span class="stat-label">documentation pages</span></li>
-</ul>
 
-<section aria-labelledby="status-heading">
-  <h2 id="status-heading">Current status</h2>
-  <div class="card">
-    <p class="progress-label">
-      <span>{{ status.phases_complete }} of {{ status.phases_total }} plan phases complete</span>
-      <span>{{ status.percent }}%</span>
-    </p>
-    <progress max="{{ status.phases_total }}" value="{{ status.phases_complete }}" aria-label="Plan phases complete">{{ status.percent }}%</progress>
-    <p class="muted">A phase counts only when its exit tests pass{% if status.updated %}; status as of {{ status.updated }}{% endif %}.</p>
-    <h3>What works</h3>
-    <div class="prose">{{ status.done | markdown | safe }}</div>
-    <h3>In progress</h3>
-    <div class="prose">{{ status.in_progress | markdown | safe }}</div>
-    <p><a href="{{ get_url(path='@/docs/status.md') }}">Full status, known bugs and next steps</a></p>
+<section class="layer layer-stone" aria-labelledby="status-heading">
+  <div class="wrap">
+    <div class="panel">
+      <h2 id="status-heading">How far along it is</h2>
+      <p class="intro">{{ status.phases_complete }} of {{ status.phases_total }} phases is complete. A phase counts only when its exit tests pass, so several are well under way but not counted yet. RustMC is {{ section.extra.stage }}: do not trust it with a world you care about.</p>
+      <ol class="hotbar" start="0">
+        {%- for phase in status.phases %}
+        <li class="slot slot-{{ phase.state }}">
+          <span class="slot-name">{{ phase.name }}</span>
+          <span class="slot-state">{% if phase.state == "done" %}Complete{% elif phase.state == "started" %}Under way{% else %}Planned{% endif %}</span>
+        </li>
+        {%- endfor %}
+      </ol>
+      <h3>Built so far</h3>
+      <dl class="built">
+        {%- for entry in status.entries %}
+        <div><dt>{{ entry.title }}</dt><dd>{{ entry.text | markdown(inline=true) | safe }}</dd></div>
+        {%- endfor %}
+      </dl>
+      <p><a href="{{ get_url(path='@/docs/status.md') }}">Full status, known bugs and next steps</a>{% if status.updated %} (as of {{ status.updated }}){% endif %}</p>
+    </div>
   </div>
 </section>
 
-<section aria-labelledby="explore-heading">
-  <h2 id="explore-heading">Explore</h2>
-  <ul class="grid">
-    <li><a class="card card-link" href="{{ get_url(path='@/docs/_index.md') }}"><span class="card-title">Documentation</span><br><span class="muted">Getting started, configuration, architecture and parity.</span></a></li>
-    <li><a class="card card-link" href="{{ get_url(path='@/updates/_index.md') }}"><span class="card-title">Updates</span><br><span class="muted">Every change on the main branch.</span></a></li>
-    <li><a class="card card-link" href="{{ config.extra.repository }}"><span class="card-title">GitHub</span><br><span class="muted">Source code, issues and pull requests.</span></a></li>
-    <li><a class="card card-link" href="{{ get_url(path='@/sponsor.md') }}"><span class="card-title">Sponsor</span><br><span class="muted">Support development through GitHub Sponsors.</span></a></li>
-  </ul>
+<section class="layer layer-deepslate" aria-labelledby="speed-heading">
+  <div class="wrap">
+    {%- if status.loading.rows | length > 0 %}
+    <div class="panel">
+      <h2 id="speed-heading">Time to load a new world</h2>
+      <p class="intro">{{ section.extra.loading_text }}</p>
+      <table class="race">
+        <caption class="visually-hidden">Loading time of each server</caption>
+        <thead><tr><th scope="col">Server</th>{% for column in status.loading.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {%- for row in status.loading.rows %}
+          <tr{% if "RustMC" in row.name %} class="ours"{% endif %}>
+            <th scope="row">{{ row.name }}</th>
+            {%- for cell in row.cells %}
+            <td data-label="{{ status.loading.columns[loop.index0] }}">{% if loop.first %}<progress max="100" value="{{ row.share }}" aria-hidden="true"></progress>{% endif %}<span>{{ cell }}</span></td>
+            {%- endfor %}
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+      <p>{{ section.extra.loading_caveat }} <a href="{{ get_url(path='@/docs/benchmarks.md') }}">Method, hardware and every measurement</a></p>
+    </div>
+    {%- endif %}
+    <div class="panel">
+      <h2{% if status.loading.rows | length == 0 %} id="speed-heading"{% endif %}>Written from scratch</h2>
+      <p class="intro">{{ section.extra.origin_text }}</p>
+      <p><a href="{{ get_url(path='@/docs/provenance.md') }}">Where every fact and dependency comes from</a></p>
+    </div>
+  </div>
 </section>
-{% endblock content %}
+{% endblock main %}
