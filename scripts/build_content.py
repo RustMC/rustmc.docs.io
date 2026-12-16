@@ -6,7 +6,7 @@ the site never drifts from the project. Run before `zola build`:
     python3 scripts/build_content.py <path-to-RustMC-checkout>
 
 Done: docs pages with their internal links rewritten, the configuration page
-from the example config, status from docs/STATUS.md, one update per commit
+from the example config, the stage from docs/STAGE.md, one update per commit
 reachable from the checked-out branch, newest first. Not done: nothing known.
 
 Writes only generated, git-ignored files: content/docs/, content/updates/,
@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,50 +36,44 @@ SERVER_GUIDE = "docs/SERVER.md"
 # Docs groups in menu order, each with the pages it lists explicitly:
 # (slug, title, source path in RustMC, short description).
 GROUPS = [
-    ("Start", [
-        ("getting-started", "Getting started", "docs/DEVELOPMENT.md",
-         "Build, test and run RustMC locally."),
-        ("server", "Running a server", SERVER_GUIDE,
-         "Set up the playable server, its settings and operators."),
-        ("configuration", "Configuration", "config/rustmc.example.toml",
+    ("Play and run a server", [
+        ("stage", "Where RustMC is now", "docs/STAGE.md",
+         "What works, what does not, and what comes next."),
+        ("quick-start", "Quick start", "docs/QUICK_START.md",
+         "Start a server with one command, also in Pterodactyl."),
+        ("server", "Settings", SERVER_GUIDE,
+         "Every setting, where the world is and who may do what."),
+        ("configuration", "Example configuration", "config/rustmc.example.toml",
          "Every configuration key, from the example file."),
         ("commands", "Commands", "docs/COMMANDS.md",
-         "Commands, permission levels and where they run."),
+         "What can be typed, and who may use it."),
+        ("changelog", "Changelog", "CHANGELOG.md", "What changed in each release."),
     ]),
-    ("Project", [
-        ("status", "Status", "docs/STATUS.md",
-         "Done, in progress, known bugs and next steps."),
-        ("roadmap", "Roadmap", "ROADMAP.md", "Milestones and their exit evidence."),
-        ("changelog", "Changelog", "CHANGELOG.md", "Notable changes by release."),
+    ("How good is it?", [
         ("parity", "Vanilla parity", "docs/PARITY.md",
-         "How closely each feature matches vanilla, with numbers."),
+         "How close each feature is to the official server, with numbers."),
         ("compatibility", "Compatibility", "docs/COMPATIBILITY.md",
          "Supported editions and versions, with evidence."),
         ("benchmarks", "Benchmarks", "docs/BENCHMARKS.md",
-         "Measured speed and resource use, with method and hardware."),
-        ("testing", "Testing", "docs/TESTING.md", "How RustMC is tested."),
+         "Measured speed and memory, with method and hardware."),
     ]),
-    ("Internals", [
+    ("Work on the code", [
+        ("contributing", "Contributing", "CONTRIBUTING.md",
+         "How to help, set up and send a change."),
+        ("code-of-conduct", "Code of conduct", "CODE_OF_CONDUCT.md",
+         "How people treat each other here."),
+        ("security", "Security", "SECURITY.md", "How to report a problem privately."),
+        ("development", "Development", "docs/DEVELOPMENT.md",
+         "Build, test and run everything."),
+        ("testing", "Testing", "docs/TESTING.md", "What has to be tested, and how."),
         ("architecture", "Architecture", "docs/ARCHITECTURE.md",
-         "How the server is put together."),
-        ("review", "Code review", "docs/REVIEW.md",
-         "Every module, whether live play reaches it, and what was removed."),
-        ("provenance", "Provenance", "docs/PROVENANCE.md",
+         "How the server is meant to fit together."),
+        ("provenance", "Sources", "docs/PROVENANCE.md",
          "Where every fact and dependency comes from."),
-        ("project-decisions", "Project decisions", "docs/PROJECT_DECISIONS.md",
-         "Decisions about scope and process."),
     ]),
     ("Decisions", "docs/decisions"),
-    ("Milestones", "docs/milestones"),
     ("Research", "docs/research"),
-    ("Community", [
-        ("contributing", "Contributing", "CONTRIBUTING.md",
-         "How changes are proposed and reviewed."),
-        ("security", "Security", "SECURITY.md", "How to report vulnerabilities."),
-    ]),
 ]
-# Pages listed only once the RustMC repository has them.
-OPTIONAL = {SERVER_GUIDE}
 # Longest description shown on a docs card.
 DESCRIPTION_CHARS = 160
 
@@ -112,8 +107,11 @@ def collect_docs(checkout):
         else:
             docs.extend(
                 (group, *page) for page in pages
-                if page[2] not in OPTIONAL or (checkout / page[2]).is_file()
             )
+    config = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+    menu = {entry["name"] for entry in config["extra"]["doc_groups"]}
+    if unlisted := {doc[0] for doc in docs} ^ menu:
+        fail(f"docs groups here and in config.toml differ: {sorted(unlisted)}")
     slugs = [slug for _, slug, _, _, _ in docs]
     duplicates = {slug for slug in slugs if slugs.count(slug) > 1}
     if duplicates:
@@ -123,7 +121,8 @@ def collect_docs(checkout):
 
 # Markdown link target: ](path#anchor) where path is relative.
 LINK = re.compile(r"\]\((?!https?://|mailto:|#)([^)\s#]+)(#[^)\s]*)?\)")
-PROGRESS = re.compile(r"^Progress: (\d+) of (\d+) plan phases complete", re.M)
+# A row of the table of steps: number, name and state.
+STEP = re.compile(r"^\| (\d+) \| (.+?) \| (.+?) \|$", re.M)
 SECTION = re.compile(r"^## (.+?)\n(.*?)(?=^## |\Z)", re.M | re.S)
 # Paths whose first segment names the area of the project a commit touched.
 AREAS = [
@@ -217,35 +216,22 @@ def docs_pages(checkout, docs):
         )
 
 
-def phases(text, done, in_progress):
-    """The plan's phases in order, each done, started or planned."""
-    sentence = re.search(r"The plan has \w+ phases: (.+?)\.", " ".join(text.split()))
-    names = re.findall(r"(\d+) ([^,]+)", sentence.group(1)) if sentence else []
-    started = {int(number) for number in re.findall(r"\*\*Phase (\d+)", in_progress)}
-    return [
-        {
-            "number": int(number),
-            "name": name.strip(),
-            "state": "done" if index < done else "started" if int(number) in started else "planned",
-        }
-        for index, (number, name) in enumerate(names)
-    ]
+def steps(text):
+    """The plan's steps in order, each done, next or planned."""
+    found = []
+    for number, name, state in STEP.findall(text):
+        plain = state.replace("*", "")
+        kind = "done" if plain.startswith("Done") else "next" if plain == "Next" else "planned"
+        found.append({"number": int(number), "name": name, "state": kind, "note": plain})
+    if not found:
+        fail("docs/STAGE.md has no table of steps")
+    return found
 
 
-def first_sentence(text):
-    """The first sentence of a list entry, without a leading parenthesis."""
-    text = re.sub(r"\A\s*\([^)]*\)", "", " ".join(text.split())).lstrip(" .,:")
-    return re.split(r"(?<=[a-z0-9)`])\.\s+(?=[A-Z0-9`])", text, maxsplit=1)[0].rstrip(".") + "."
-
-
-def entries_of(section):
-    """A status section's bold-titled entries as title and first sentence."""
-    return [
-        {"title": " ".join(title.split()).rstrip("."), "text": first_sentence(body)}
-        for title, body in re.findall(
-            r"^- \*\*(.+?)\*\*(.*?)(?=^- |\Z)", section, re.S | re.M
-        )
-    ]
+def works(section):
+    """The ticked lines of a section."""
+    return [" ".join(line.split()) for line in re.findall(
+        r"^- \[x\] (.+?)(?=^- |\Z)", section, re.S | re.M)]
 
 
 def loading(checkout):
@@ -271,37 +257,22 @@ def loading(checkout):
 
 
 def status(checkout):
-    text = (checkout / "docs" / "STATUS.md").read_text(encoding="utf-8")
-    match = PROGRESS.search(text)
-    if not match:
-        fail("docs/STATUS.md has no 'Progress: N of M plan phases complete' line")
-    done, total = int(match.group(1)), int(match.group(2))
-    sections = {name.strip(): body.strip() for name, body in SECTION.findall(text)}
-    for required in ("Done", "In progress", "Not done", "Next"):
-        if required not in sections:
-            fail(f"docs/STATUS.md has no '## {required}' section")
-    updated = re.search(r"^Last updated: (.+?)\.?$", text, re.M)
+    source = "docs/STAGE.md"
+    text = (checkout / source).read_text(encoding="utf-8")
+    updated = re.search(r"Last updated (.+?)\.$", text, re.M)
     cargo = (checkout / "crates" / "rustmc-server" / "Cargo.toml").read_text(encoding="utf-8")
     version = re.search(r'^version = "([^"]+)"', cargo, re.M)
     if not version:
         fail("crates/rustmc-server/Cargo.toml has no version")
     return {
         "version": version.group(1),
-        "phases_complete": done,
-        "phases_total": total,
-        "percent": round(100 * done / total),
         "updated": updated.group(1) if updated else "",
-        "phases": phases(text, done, sections["In progress"]),
-        "entries": [
-            {**entry, "text": rewrite_links(entry["text"], "docs/STATUS.md")}
-            for name in ("Done", "In progress")
-            for entry in entries_of(sections[name])
+        "steps": steps(text),
+        "works": [
+            {"title": name.strip(), "items": [rewrite_links(item, source) for item in items]}
+            for name, body in SECTION.findall(text) if (items := works(body))
         ],
-        "next": rewrite_links(sections["Next"], "docs/STATUS.md"),
         "loading": loading(checkout),
-        # Whether the branch already holds the server the home page describes.
-        "playable": (checkout / SERVER_GUIDE).is_file()
-        and 'terrain = "vanilla"' in (checkout / SERVER_GUIDE).read_text(encoding="utf-8"),
     }
 
 

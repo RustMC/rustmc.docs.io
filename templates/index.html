@@ -10,7 +10,7 @@
     <h1 id="hero-heading">{{ section.extra.headline }}</h1>
     <div class="hero-text">{{ section.content | safe }}</div>
     <div class="actions">
-      <a class="button button-go" href="{% if status.playable %}{{ get_url(path='@/docs/server.md') }}{% else %}{{ get_url(path='@/docs/getting-started.md') }}{% endif %}">Run a server</a>
+      <a class="button button-go" href="{{ get_url(path='@/docs/quick-start.md') }}">Run a server</a>
       <a class="button" href="{{ config.extra.repository }}">Read the code</a>
     </div>
     <form class="seed" hidden>
@@ -26,9 +26,6 @@
     <div class="panel">
       <h2 id="terrain-heading">{{ section.extra.terrain_heading }}</h2>
       <p class="intro">{{ section.extra.terrain_text }}</p>
-      {%- if not status.playable %}
-      <p class="notice">{{ section.extra.pending_text }}</p>
-      {%- endif %}
       <ul class="views">
         {%- for view in section.extra.views %}
         <li><figure>
@@ -45,22 +42,22 @@
   <div class="wrap">
     <div class="panel">
       <h2 id="status-heading">How far along it is</h2>
-      <p class="intro">{{ status.phases_complete }} of {{ status.phases_total }} phases is complete. A phase counts only when its exit tests pass, so several are well under way but not counted yet. RustMC is {{ section.extra.stage }}: do not trust it with a world you care about.</p>
-      <ol class="hotbar" start="0">
-        {%- for phase in status.phases %}
-        <li class="slot slot-{{ phase.state }}">
-          <span class="slot-name">{{ phase.name }}</span>
-          <span class="slot-state">{% if phase.state == "done" %}Complete{% elif phase.state == "started" %}Under way{% else %}Planned{% endif %}</span>
+      <p class="intro">{{ section.extra.stage_text }}</p>
+      <ol class="hotbar">
+        {%- for step in status.steps %}
+        <li class="slot slot-{{ step.state }}">
+          <span class="slot-name">{{ step.name }}</span>
+          <span class="slot-state">{{ step.note }}</span>
         </li>
         {%- endfor %}
       </ol>
-      <h3>Built so far</h3>
+      <h3>What works</h3>
       <dl class="built">
-        {%- for entry in status.entries %}
-        <div><dt>{{ entry.title }}</dt><dd>{{ entry.text | markdown(inline=true) | safe }}</dd></div>
+        {%- for group in status.works %}
+        <div><dt>{{ group.title }}</dt>{% for item in group.items %}<dd>{{ item | markdown(inline=true) | safe }}</dd>{% endfor %}</div>
         {%- endfor %}
       </dl>
-      <p><a href="{{ get_url(path='@/docs/status.md') }}">Full status, known bugs and next steps</a>{% if status.updated %} (as of {{ status.updated }}){% endif %}</p>
+      <p><a href="{{ get_url(path='@/docs/stage.md') }}">The full list, with what is missing</a>{% if status.updated %} (as of {{ status.updated }}){% endif %}</p>
     </div>
   </div>
 </section>
