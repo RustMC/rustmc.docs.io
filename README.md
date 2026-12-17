@@ -3,21 +3,22 @@
 The website of [RustMC](https://github.com/RustMC/RustMC), published at
 <https://rustmc.github.io/rustmc.docs.io/>.
 
-Every page about RustMC is generated from the RustMC repository at build
-time: the documentation pages, the plan phases and status on the home page
-(from `docs/STATUS.md`), the loading comparison (from `docs/BENCHMARKS.md`)
-and the Updates page (one entry per commit on `main`). The
-Sponsor page reads `data/sponsors.json`, written by `scripts/fetch_sponsors.py`
-from the GitHub Sponsors listing; the build refreshes it when the repository
-has a `SPONSORS_TOKEN` secret (a read-only personal token), because the
-workflow's own token cannot read a user's Sponsors listing. The only project
-text kept here is the short introduction in `content/_index.md`.
+Every reference page about RustMC is generated from the RustMC repository at
+build time: the documentation pages, the plan steps and Progress page (from
+`docs/STAGE.md`), the loading comparison (from `docs/BENCHMARKS.md`) and the
+Updates page (one entry per commit on `main`). The Sponsor page reads
+`data/sponsors.json`, written by `scripts/fetch_sponsors.py` from the GitHub
+Sponsors listing; the build refreshes it when the repository has a
+`SPONSORS_TOKEN` secret (a read-only personal token), because the workflow's
+own token cannot read a user's Sponsors listing. The project text kept here is
+the short introduction in `content/_index.md` and the blog posts in
+`content/blog/`.
 
 ## Design
 
 The home page is a slice through a Minecraft world: sky, grass, dirt, stone,
 deepslate and bedrock. The landscape at the top grows from the seed a visitor
-types, the nine plan phases sit in the nine slots of a hotbar, and the light
+types, the eight plan steps sit in the slots of a hotbar, and the light
 and dark themes are day and night.
 
 None of it uses Mojang's textures or fonts. The ground tiles are drawn by
@@ -59,6 +60,7 @@ python3 scripts/check_site.py public static/css/site.css
 | `scripts/fetch_sponsors.py` | Refreshes `data/sponsors.json` from GitHub Sponsors |
 | `scripts/check_site.py` | Contrast, colour-token and page-structure checks |
 | `scripts/make_tiles.py` | Draws the ground textures in `static/tiles/` |
+| `content/blog/` | Blog posts (`YYYY-MM-DD-slug.md`) and the Atom feed |
 | `templates/` | Page templates |
 | `static/css/site.css` | All styles; every colour is a token there, for day and night |
 | `static/js/world.js` | The landscape on the home page |

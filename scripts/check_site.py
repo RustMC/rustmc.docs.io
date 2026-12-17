@@ -25,7 +25,7 @@ TEXT_PAIRS = [
     ("accent", "surface"), ("accent", "raised"), ("accent-strong", "surface"),
     ("sky-text", "sky"), ("sky-text", "sky-low"),
     ("button-text", "button"), ("go-text", "go"),
-    ("slot-text", "slot"), ("footer-text", "footer"),
+    ("slot-text", "slot"), ("footer-text", "footer"), ("busy-text", "busy"),
 ]
 AA_NORMAL_TEXT = 4.5
 REDIRECT = re.compile(r"http-equiv=\"?refresh", re.I)

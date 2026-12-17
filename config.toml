@@ -2,6 +2,7 @@
 # under the repository path.
 base_url = "https://rustmc.github.io/rustmc.docs.io"
 title = "RustMC"
+author = "RustMC"
 description = "RustMC: a Minecraft Java Edition 26.3 server written in Rust."
 default_language = "en"
 compile_sass = false

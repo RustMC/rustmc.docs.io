@@ -1,0 +1,101 @@
+{#- Progress: the plan's steps and every checklist line of docs/STAGE.md with
+    its state, generated into data/generated/status.json at build time. -#}
+{% extends "base.html" %}
+{% block title %}{{ page.title }} · {{ config.title }}{% endblock title %}
+{% block description %}{{ page.description }}{% endblock description %}
+{% block body_class %}slice{% endblock body_class %}
+{% block main %}
+{%- set status = load_data(path="data/generated/status.json") -%}
+{%- set counts = status.counts -%}
+<section class="layer layer-dirt" aria-labelledby="progress-heading">
+  <div class="wrap">
+    <div class="panel">
+      <h1 id="progress-heading">{{ page.title }}</h1>
+      <p class="intro"><strong>Stage: {{ status.stage.label }}.</strong> {{ status.stage.text }}</p>
+      <dl class="facts">
+        <div><dt>Version</dt><dd>{% if status.stage.release %}{{ status.stage.release }}{% else %}{{ status.version }}{% endif %}</dd></div>
+        <div><dt>Works</dt><dd>{{ counts.works }} of {{ counts.total }}</dd></div>
+        <div><dt>Being built</dt><dd>{{ counts.progress }}</dd></div>
+        {%- if status.updated %}
+        <div><dt>Last updated</dt><dd>{{ status.updated }}</dd></div>
+        {%- endif %}
+      </dl>
+      <h2 class="step-heading">The plan, step by step</h2>
+      <ol class="hotbar">
+        {%- for step in status.steps %}
+        <li class="slot slot-{{ step.state }}">
+          <span class="slot-name">{{ step.name }}</span>
+          <span class="slot-state">{{ step.note }}</span>
+        </li>
+        {%- endfor %}
+      </ol>
+      <div class="state-filter" role="group" aria-labelledby="state-filter-label" hidden>
+        <span id="state-filter-label">Show</span>
+        <button type="button" data-show="all" aria-pressed="true">All <span class="count">{{ counts.total }}</span></button>
+        <button type="button" data-show="works" aria-pressed="false">Works <span class="count">{{ counts.works }}</span></button>
+        <button type="button" data-show="progress" aria-pressed="false">In progress <span class="count">{{ counts.progress }}</span></button>
+        <button type="button" data-show="planned" aria-pressed="false">Planned <span class="count">{{ counts.planned }}</span></button>
+        {%- if counts.not_started > 0 %}
+        <button type="button" data-show="not_started" aria-pressed="false">Not started <span class="count">{{ counts.not_started }}</span></button>
+        {%- endif %}
+      </div>
+      <p class="muted filter-status" id="state-filter-status" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+
+<section class="layer layer-stone" aria-label="Every item, by area">
+  <div class="wrap">
+    <div class="areas">
+      {%- for area in status.areas %}
+      <section class="panel area" aria-labelledby="area-{{ area.slug }}">
+        <div class="area-head">
+          <h2 id="area-{{ area.slug }}">{{ area.title }}</h2>
+          <p class="area-count">{{ area.works }} of {{ area.items | length }} {% if area.works == 1 %}works{% else %}work{% endif %}</p>
+        </div>
+        <p class="meter" aria-hidden="true">
+          {%- for item in area.items %}<span class="pip pip-{{ item.state }}"></span>{% endfor -%}
+        </p>
+        <ul class="checklist">
+          {%- for item in area.items %}
+          {%- if item.state == "works" %}{% set label = "Works" %}
+          {%- elif item.state == "progress" %}{% set label = "In progress" %}
+          {%- elif item.state == "not_started" %}{% set label = "Not started" %}
+          {%- else %}{% set label = "Planned" %}{% endif %}
+          <li class="check" data-state="{{ item.state }}">
+            <span class="chip chip-{{ item.state }}">{{ label }}</span>
+            <span class="check-body">
+              <span class="check-text">{{ item.text | markdown(inline=true) | safe }}</span>
+              {%- if item.note %}
+              <small class="check-note">{{ item.note | markdown(inline=true) | safe }}</small>
+              {%- endif %}
+              {%- if item.result or item.links | length > 0 %}
+              <small class="check-meta">
+                {%- if item.result %}<span>Compared with the official server: {{ item.result }}</span>{% endif %}
+                {%- for link in item.links %}<a href="{{ link.url }}">{{ link.kind }} {{ link.label }}</a>{% endfor -%}
+              </small>
+              {%- endif %}
+            </span>
+          </li>
+          {%- endfor %}
+        </ul>
+      </section>
+      {%- endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="layer layer-deepslate" aria-labelledby="sources-heading">
+  <div class="wrap">
+    <div class="panel">
+      <h2 id="sources-heading">Where this comes from</h2>
+      <p class="intro">This page is built from <a href="{{ config.extra.repository }}/blob/main/docs/STAGE.md">docs/STAGE.md</a> in the RustMC repository every hour, so it shows what is on the main branch. A ticked line there means it works; an unticked line is planned, unless it says it is being built.</p>
+      <ul class="link-row">
+        <li><a href="{{ config.extra.repository }}/issues">Known problems, in the issues</a></li>
+        <li><a href="{{ get_url(path='@/docs/stage.md') }}">The same list as a docs page</a></li>
+        <li><a href="{{ get_url(path='@/docs/parity.md') }}">How close each feature is to the official server</a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+{% endblock main %}

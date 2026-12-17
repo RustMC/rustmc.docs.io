@@ -6,7 +6,9 @@ the site never drifts from the project. Run before `zola build`:
     python3 scripts/build_content.py <path-to-RustMC-checkout>
 
 Done: docs pages with their internal links rewritten, the configuration page
-from the example config, the stage from docs/STAGE.md, one update per commit
+from the example config, the stage and the Progress page's checklist from
+docs/STAGE.md (states and in-progress markers as documented at the top of that
+file; a line that breaks the format stops the build), one update per commit
 reachable from the checked-out branch, newest first. Not done: nothing known.
 
 Writes only generated, git-ignored files: content/docs/, content/updates/,
@@ -124,6 +126,17 @@ LINK = re.compile(r"\]\((?!https?://|mailto:|#)([^)\s#]+)(#[^)\s]*)?\)")
 # A row of the table of steps: number, name and state.
 STEP = re.compile(r"^\| (\d+) \| (.+?) \| (.+?) \|$", re.M)
 SECTION = re.compile(r"^## (.+?)\n(.*?)(?=^## |\Z)", re.M | re.S)
+# A checklist line of docs/STAGE.md, ticked or not, until the next line, a
+# blank line or the end of the section.
+ITEM = re.compile(r"^- \[([ x])\] (.+?)(?=^- |^$|\Z)", re.M | re.S)
+# The marker at the end of an unticked line, as documented at the top of
+# docs/STAGE.md: "(in progress)", "(in progress: #196, branch; result)" or
+# "(not started)".
+MARKER = re.compile(r"\s*\((in progress|not started)(?::\s*([^;)]*?))?(?:;\s*([^)]+?))?\)$")
+# A pull request or a branch of RustMC/RustMC named in a marker.
+PULL = re.compile(r"#(\d+)")
+BRANCH = re.compile(r"[A-Za-z0-9][\w./-]*")
+COMMENT = re.compile(r"<!--.*?-->", re.S)
 # Paths whose first segment names the area of the project a commit touched.
 AREAS = [
     ("crates/rustmc-server/", "server"),
@@ -210,7 +223,8 @@ def docs_pages(checkout, docs):
         else:
             # The page title comes from front matter; drop the file's own H1.
             body = re.sub(r"\A# [^\n]*\n+", "", text)
-            body = rewrite_links(body, source)
+            # Comments are notes for editors, such as the format notes of STAGE.md.
+            body = link_markers(rewrite_links(COMMENT.sub("", body), source))
         (DOCS_OUT / f"{slug}.md").write_text(
             front_matter(title, weight, description, source, group) + body, encoding="utf-8"
         )
@@ -221,11 +235,95 @@ def steps(text):
     found = []
     for number, name, state in STEP.findall(text):
         plain = state.replace("*", "")
-        kind = "done" if plain.startswith("Done") else "next" if plain == "Next" else "planned"
+        kind = (
+            "done" if plain.startswith("Done")
+            else "next" if plain in ("Next", "Now") or plain.startswith(("In progress", "Started"))
+            else "planned"
+        )
         found.append({"number": int(number), "name": name, "state": kind, "note": plain})
     if not found:
         fail("docs/STAGE.md has no table of steps")
     return found
+
+
+def refs(names, line):
+    """Links for the pull requests and branches a marker names."""
+    found = []
+    for name in (part.strip() for part in names.split(",") if part.strip()):
+        if pull := PULL.fullmatch(name):
+            found.append({"label": name, "url": f"{REPOSITORY}/pull/{pull.group(1)}",
+                          "kind": "Pull request"})
+        elif BRANCH.fullmatch(name):
+            found.append({"label": name, "url": f"{REPOSITORY}/tree/{name}", "kind": "Branch"})
+        else:
+            fail(f"docs/STAGE.md: {name!r} is neither #number nor a branch in: {line}")
+    return found
+
+
+def item(ticked, line, source):
+    """One checklist line: its state, text, note, result and links."""
+    state, links, result = ("works" if ticked else "planned"), [], ""
+    if marker := MARKER.search(line):
+        if ticked:
+            fail(f"docs/STAGE.md: a ticked line has a marker: {line}")
+        line = line[:marker.start()]
+        if marker.group(1) == "in progress":
+            state = "progress"
+            links = refs(marker.group(2) or "", line)
+            result = (marker.group(3) or "").strip()
+        elif marker.group(2) or marker.group(3):
+            fail(f"docs/STAGE.md: \"(not started)\" takes nothing after it: {line}")
+        else:
+            state = "not_started"
+    elif re.search(r"\((in progress|not started)\b", line):
+        fail(f"docs/STAGE.md: a marker must end the line and follow the documented form: {line}")
+    text, _, note = line.partition(": ")
+    return {
+        "state": state,
+        "text": rewrite_links(text.strip(), source),
+        "note": rewrite_links(note.strip(), source),
+        "result": result,
+        "links": links,
+    }
+
+
+def areas(text, source):
+    """Every section of docs/STAGE.md with all its checklist lines."""
+    found = []
+    for name, body in SECTION.findall(text):
+        items = [item(mark == "x", " ".join(line.split()), source)
+                 for mark, line in ITEM.findall(body)]
+        if items:
+            found.append({
+                "title": name.strip(),
+                "slug": re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-"),
+                "works": sum(entry["state"] == "works" for entry in items),
+                "items": items,
+            })
+    if not found:
+        fail("docs/STAGE.md has no checklist sections")
+    return found
+
+
+def stage(text):
+    """The stage in a few words, and the sentence after it."""
+    found = re.search(r"^\*\*Stage: (.+?)\*\*\s+(.+?)\n\n", text, re.M | re.S)
+    if not found:
+        fail("docs/STAGE.md has no **Stage: ...** line")
+    release = re.search(r"^Version (.+?)\.\s+Last updated", text, re.M)
+    return {
+        "label": found.group(1).rstrip("."),
+        "text": " ".join(found.group(2).split()),
+        "release": release.group(1) if release else "",
+    }
+
+
+def link_markers(body):
+    """Links the pull requests named in in-progress markers of a docs page."""
+    def replace(match):
+        return PULL.sub(lambda pull: f"[{pull.group(0)}]({REPOSITORY}/pull/{pull.group(1)})",
+                        match.group(0))
+    return re.sub(r"\(in progress: [^;)]*", replace, body)
 
 
 def works(section):
@@ -234,16 +332,23 @@ def works(section):
         r"^- \[x\] (.+?)(?=^- |\Z)", section, re.S | re.M)]
 
 
-def loading(checkout):
-    """The table that compares servers loading the same view, when
-    docs/BENCHMARKS.md has one: rows of name, seconds and the cells."""
-    text = (checkout / "docs" / "BENCHMARKS.md").read_text(encoding="utf-8")
-    table = re.search(r"^\| Server \|(.+)\n\|[-: |]+\|\n((?:\|.+\n?)+)", text, re.M)
+# Servers shown in the home page's loading comparison: RustMC and the Java
+# baselines (Mojang's official server, Paper, Purpur and Folia).
+LOADING_SERVERS = re.compile(r"^(rustmc|official|mojang|vanilla|paper|purpur|folia)\b", re.I)
+
+
+def parse_loading_table(text, first_col):
+    """A server-comparison table whose first column is `first_col`, filtered to
+    RustMC and the allowed Java baselines."""
+    pattern = rf"^\| {re.escape(first_col)} \|(.+)\n\|[-: |]+\|\n((?:\|.+\n?)+)"
+    table = re.search(pattern, text, re.M)
     if not table:
         return {"columns": [], "rows": []}
     rows = []
     for line in table.group(2).splitlines():
         name, *cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not LOADING_SERVERS.search(name):
+            continue
         seconds = re.search(r"[\d.]+", cells[0])
         if seconds:
             rows.append({"name": name, "seconds": float(seconds.group()), "cells": cells})
@@ -256,9 +361,130 @@ def loading(checkout):
     }
 
 
+def number_of(cell):
+    found = re.findall(r"[\d,]+(?:\.\d+)?", cell)
+    return float(found[-1].replace(",", "")) if found else 0.0
+
+
+def loading(checkout):
+    """The 18-thread loading comparison table from docs/BENCHMARKS.md."""
+    text = (checkout / "docs" / "BENCHMARKS.md").read_text(encoding="utf-8")
+    return parse_loading_table(text, "Server")
+
+
+def benchmarks(checkout):
+    """Measured tables from docs/BENCHMARKS.md for the home page."""
+    text = (checkout / "docs" / "BENCHMARKS.md").read_text(encoding="utf-8")
+    load_18 = parse_loading_table(text, "Server")
+    load_4 = parse_loading_table(text, "With 4 threads")
+
+    highlights = []
+    ours = next((r for r in load_18["rows"] if r["name"].lower().startswith("rustmc")), None)
+    official = next((r for r in load_18["rows"] if r["name"].lower().startswith("official")), None)
+    if ours and official:
+        cols = load_18["columns"]
+        for label, col in [
+            ("Full view loaded", "Full view"),
+            ("Ready to join", "Ready after"),
+            ("Peak memory", "Peak memory"),
+            ("CPU when idle", "CPU when idle"),
+        ]:
+            if col in cols:
+                idx = cols.index(col)
+                a, b = ours["cells"][idx], official["cells"][idx]
+                na, nb = number_of(a), number_of(b)
+                share = max(2, round(100 * na / nb)) if nb > 0 else 100
+                highlights.append({
+                    "label": label,
+                    "ours": a,
+                    "official": b,
+                    "share": min(100, share),
+                })
+
+    engine_tables = re.findall(
+        r"^\| Workers \| Chunks \| Chunks per second \|\n\|[-: |]+\|\n((?:\|.+\n?)+)",
+        text, re.M,
+    )
+    engine_profiles = []
+    labels = [
+        ("Low-power (turbo off, max 2.6 GHz)", "Sustained profile"),
+        ("Performance burst (turbo on)", "Short burst under 1 s"),
+    ]
+    for idx, body in enumerate(engine_tables[:2]):
+        rows = []
+        for line in body.splitlines():
+            parts = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(parts) == 3:
+                rows.append({
+                    "workers": parts[0],
+                    "chunks": parts[1],
+                    "rate": parts[2],
+                    "peak": number_of(parts[2]),
+                })
+        top = max((r["peak"] for r in rows), default=1)
+        for r in rows:
+            r["share"] = max(2, round(100 * r["peak"] / top))
+        title, note = labels[idx]
+        engine_profiles.append({"title": title, "note": note, "rows": rows})
+
+    bots_match = re.search(
+        r"^\| Bots \|(.+)\n\|[-: |]+\|\n((?:\|.+\n?)+)", text, re.M,
+    )
+    bots = {"columns": [], "rows": []}
+    if bots_match:
+        all_cols = ["Bots"] + [c.strip() for c in bots_match.group(1).strip().strip("|").split("|")]
+        keep = [
+            "Bots", "Login p50 / max (ms)", "Mean tick (ms)",
+            "Worst tick (ms)", "Ticks over 50 ms", "Server RSS (MiB)", "Disconnects",
+        ]
+        keep_idx = [all_cols.index(c) for c in keep if c in all_cols]
+        bots["columns"] = [all_cols[i] for i in keep_idx]
+        for line in bots_match.group(2).splitlines():
+            parts = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(parts) >= len(all_cols):
+                mean_ms = number_of(parts[all_cols.index("Mean tick (ms)")]) if "Mean tick (ms)" in all_cols else 0.0
+                bots["rows"].append({
+                    "cells": [parts[i] for i in keep_idx],
+                    "share": max(1, min(100, round(100 * mean_ms / 50.0))),
+                })
+
+    return {
+        "highlights": highlights,
+        "threads_18": load_18,
+        "threads_4": load_4,
+        "engine": engine_profiles,
+        "bots": bots,
+    }
+
+
+def release(checkout):
+    """Latest v* release tag and its standard download URLs from git tags."""
+    tags = git(
+        checkout, "tag", "-l", "v*", "--sort=-creatordate",
+        "--format=%(refname:short)\t%(creatordate:short)",
+    ).splitlines()
+    all_url = f"{REPOSITORY}/releases"
+    if not tags or not tags[0].strip():
+        return {"tag": "", "date": "", "url": all_url, "all_url": all_url}
+    tag, _, date = tags[0].partition("\t")
+    base = f"{REPOSITORY}/releases/download/{tag}"
+    return {
+        "tag": tag,
+        "date": date,
+        "url": f"{REPOSITORY}/releases/tag/{tag}",
+        "all_url": all_url,
+        "linux": f"{base}/rustmc-{tag}-linux-x86_64.tar.gz",
+        "linux_sha256": f"{base}/rustmc-{tag}-linux-x86_64.tar.gz.sha256",
+        "windows": f"{base}/rustmc-{tag}-windows-x86_64.zip",
+        "windows_sha256": f"{base}/rustmc-{tag}-windows-x86_64.zip.sha256",
+        "pterodactyl": f"{base}/egg-rustmc.json",
+    }
+
+
 def status(checkout):
     source = "docs/STAGE.md"
-    text = (checkout / source).read_text(encoding="utf-8")
+    # The comment at the top explains the format; it is not part of the page.
+    text = COMMENT.sub("", (checkout / source).read_text(encoding="utf-8"))
     updated = re.search(r"Last updated (.+?)\.$", text, re.M)
     cargo = (checkout / "crates" / "rustmc-server" / "Cargo.toml").read_text(encoding="utf-8")
     version = re.search(r'^version = "([^"]+)"', cargo, re.M)
@@ -267,12 +493,20 @@ def status(checkout):
     return {
         "version": version.group(1),
         "updated": updated.group(1) if updated else "",
+        "release": release(checkout),
+        "stage": stage(text),
         "steps": steps(text),
+        "areas": (found := areas(text, source)),
+        "counts": {
+            state: sum(entry["state"] == state for area in found for entry in area["items"])
+            for state in ("works", "progress", "planned", "not_started")
+        } | {"total": sum(len(area["items"]) for area in found)},
         "works": [
             {"title": name.strip(), "items": [rewrite_links(item, source) for item in items]}
             for name, body in SECTION.findall(text) if (items := works(body))
         ],
         "loading": loading(checkout),
+        "benchmarks": benchmarks(checkout),
     }
 
 

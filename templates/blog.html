@@ -1,0 +1,42 @@
+{#- Blog index: posts from content/blog/, newest first, ten to a page. -#}
+{% extends "base.html" %}
+{% block title %}{{ section.title }}{% if paginator.current_index > 1 %}, page {{ paginator.current_index }}{% endif %} · {{ config.title }}{% endblock title %}
+{% block description %}{{ section.description }}{% endblock description %}
+{% block content %}
+<div class="panel blog">
+<h1>{{ section.title }}</h1>
+<p class="intro">{{ section.description }} Follow new posts with the <a href="{{ get_url(path='blog/atom.xml') }}">Atom feed</a>.</p>
+<ol class="posts">
+  {%- for post in paginator.pages %}
+  <li>
+    <article class="post-card">
+      <p class="post-meta"><time datetime="{{ post.date }}">{{ post.date | date(format="%-d %B %Y") }}</time><span>{{ post.reading_time }} min read</span></p>
+      <h2><a href="{{ post.permalink }}">{{ post.title }}</a></h2>
+      <p>{{ post.description }}</p>
+      {%- if post.extra.tags %}
+      <ul class="tags" aria-label="Tags">
+        {%- for tag in post.extra.tags %}<li>{{ tag }}</li>{% endfor %}
+      </ul>
+      {%- endif %}
+    </article>
+  </li>
+  {%- endfor %}
+</ol>
+{%- if paginator.number_pagers > 1 %}
+<nav class="pager" aria-label="Blog pages">
+  <ul>
+    {%- if paginator.previous %}
+    <li><a href="{{ paginator.previous }}" rel="prev">Newer posts</a></li>
+    {%- endif %}
+    {%- for number in range(start=1, end=paginator.number_pagers + 1) %}
+    {%- if number == 1 %}{% set url = paginator.first %}{% else %}{% set url = paginator.base_url ~ number ~ "/" %}{% endif %}
+    <li>{% if number == paginator.current_index %}<a href="{{ url }}" aria-current="page">{{ number }}</a>{% else %}<a href="{{ url }}" aria-label="Page {{ number }}">{{ number }}</a>{% endif %}</li>
+    {%- endfor %}
+    {%- if paginator.next %}
+    <li><a href="{{ paginator.next }}" rel="next">Older posts</a></li>
+    {%- endif %}
+  </ul>
+</nav>
+{%- endif %}
+</div>
+{% endblock content %}
