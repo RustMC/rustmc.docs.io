@@ -1,0 +1,14 @@
+{#- Becoming a tester: how to report a valid issue and get the Discord Tester role. -#}
+{% extends "base.html" %}
+{% block title %}{{ page.title }} · {{ config.title }}{% endblock title %}
+{% block description %}{{ page.description }}{% endblock description %}
+{% block content %}
+<div class="panel">
+<h1>{{ page.title }}</h1>
+<div class="prose">{{ page.content | safe }}</div>
+<p>
+  <a class="button button-go" href="{{ config.extra.repository }}/issues/new?template=bug.yml">Report a bug</a>
+  <a class="button" href="{{ config.extra.discord }}">Join the Discord</a>
+</p>
+</div>
+{% endblock content %}
