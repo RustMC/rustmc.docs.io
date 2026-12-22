@@ -1,19 +1,32 @@
 """Serve a built site the way GitHub Pages does, with 404.html for missing pages.
 
-  python3 tools/serve.py FOLDER [PORT] [/base/]
+  python3 tools/serve.py FOLDER [PORT] [/base/] [KB a second]
+
+With a speed, all files together come no faster than that, like a slow line.
 """
 import sys
+import threading
+import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 folder, port, base = Path(sys.argv[1]).resolve(), int((sys.argv[2:] or [4400])[0]), (sys.argv[3:] or ["/"])[0]
+speed = float((sys.argv[4:] or [0])[0]) * 1000
+line, PIECE = threading.Lock(), 4096
 
 
 class Handler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         clean = path.split("?")[0].split("#")[0]
         return super().translate_path("/" + clean.removeprefix(base) if clean.startswith(base) else "/404.html")
+
+    def copyfile(self, source, target):
+        while speed and (piece := source.read(PIECE)):
+            with line:  # One line for everybody: pieces go out one after another.
+                time.sleep(len(piece) / speed)
+            target.write(piece)
+        super().copyfile(source, target)
 
     def send_error(self, code, message=None, explain=None):
         page = folder / "404.html"

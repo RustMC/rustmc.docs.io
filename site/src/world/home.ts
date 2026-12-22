@@ -115,10 +115,16 @@ export function runHome() {
   if (still) engine.uniforms.wind.value = 0;
 
   /* Loading. */
-  const count = loading.querySelector("b")!;
+  const [doing, count] = [loading.querySelector("span")!, loading.querySelector("b")!];
+  const show = (what: string, part: number, text: string) => {
+    doing.textContent = what;
+    count.textContent = text;
+    loading.style.setProperty("--part", String(part));
+    loading.setAttribute("aria-valuenow", String(Math.round(part * 100)));
+  };
+  engine.onComing = (part) => show("Fetching the world", part, `${Math.round(part * 100)}%`);
   engine.onChunks = (loaded, total) => {
-    count.textContent = String(loaded);
-    loading.style.setProperty("--part", String(loaded / total));
+    show("Loading chunks", loaded / total, `${loaded} of ${total}`);
     if (loaded > 40) root.classList.add("live");
   };
   engine.onReady = ({ lightMs, meshMs }) => {

@@ -91,6 +91,7 @@ export class Engine {
   revealHeld = false;
   onFrame: ((dt: number, time: number) => void)[] = [];
   onChunks: ((loaded: number, total: number) => void) | null = null;
+  onComing: ((part: number) => void) | null = null;
   onReady: ((stats: { lightMs: number; meshMs: number }) => void) | null = null;
   onFail: ((reason: string) => void) | null = null;
   loaded = 0;
@@ -230,12 +231,14 @@ export class Engine {
 
   private receive(reply: Reply) {
     if (reply.kind === "chunk") this.place(reply);
+    else if (reply.kind === "coming") this.onComing?.(reply.part);
     else if (reply.kind === "world") {
       this.blocks = reply.blocks;
       this.lightMs = reply.lightMs;
-      const rgba = new Uint8Array(200 * 200 * 4);
-      for (let i = 0; i < 200 * 200; i++) rgba.set([...reply.tint.subarray(i * 3, i * 3 + 3), 255], i * 4);
-      const tint = new THREE.DataTexture(rgba, 200, 200);
+      // One colour of grass and leaves for every two by two blocks.
+      const side = info.size / 2, rgba = new Uint8Array(side * side * 4);
+      for (let i = 0; i < side * side; i++) rgba.set([...reply.tint.subarray(i * 3, i * 3 + 3), 255], i * 4);
+      const tint = new THREE.DataTexture(rgba, side, side);
       tint.colorSpace = THREE.SRGBColorSpace;
       tint.magFilter = tint.minFilter = THREE.LinearFilter;
       tint.needsUpdate = true;
