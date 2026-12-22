@@ -1,9 +1,8 @@
 // Compares what whole pictures cost, in milliseconds, for several builds in turn: node passes.mjs WxH URL URL ...
 // Why in turn: other programs slow every build down alike, so only the difference counts.
-import { createRequire } from "node:module";
-const { chromium } = createRequire(new URL("../site/package.json", import.meta.url))("playwright-core");
+import { chromium, chrome } from "./chrome.mjs";
 const [size, ...urls] = process.argv.slice(2), [width, height] = size.split("x").map(Number);
-const b = await chromium.launch({ executablePath: "/usr/local/bin/google-chrome", headless: true, args: ["--ignore-gpu-blocklist", "--enable-gpu"] });
+const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--ignore-gpu-blocklist", "--enable-gpu"] });
 const pages = [];
 for (const url of urls) {
   const p = await b.newPage({ viewport: { width, height } });

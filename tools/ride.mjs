@@ -1,8 +1,7 @@
 // Pictures along the cave flight, and a stick of TNT: node ride.mjs URL OUTDIR flight|tnt|animals
-import { createRequire } from "node:module";
-const { chromium } = createRequire(new URL("../site/package.json", import.meta.url))("playwright-core");
+import { chromium, chrome } from "./chrome.mjs";
 const [url, dir, what] = process.argv.slice(2);
-const b = await chromium.launch({ executablePath: "/usr/local/bin/google-chrome", headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
+const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
 const p = await b.newPage({ viewport: { width: 960, height: 540 } });
 p.on("console", (m) => ["error", "warning"].includes(m.type()) && console.log("[" + m.type() + "]", m.text().slice(0, 300)));
 p.on("pageerror", (e) => console.log("[pageerror]", e.stack.slice(0, 500)));

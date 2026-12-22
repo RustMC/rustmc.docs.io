@@ -58,7 +58,8 @@ jobs:
       # No package may run a script of its own while it is installed.
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: site
-      - run: npx tsc --noEmit -p .
+      # A fresh checkout has no types for Astro's own modules until they are made.
+      - run: npx astro sync && npx tsc --noEmit -p .
         working-directory: site
       - run: npm run build
         working-directory: site

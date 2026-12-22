@@ -1,10 +1,9 @@
 // Walks through the home page once and takes a picture at every stop.
 // node tour.mjs URL OUTDIR WxH "name:selector:progress,..."
-import { createRequire } from "node:module";
-const { chromium } = createRequire(new URL("../site/package.json", import.meta.url))("playwright-core");
+import { chromium, chrome } from "./chrome.mjs";
 const [url, dir, size, stops, extra = ""] = process.argv.slice(2);
 const [width, height] = size.split("x").map(Number);
-const b = await chromium.launch({ executablePath: "/usr/local/bin/google-chrome", headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
+const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
 const p = await b.newPage({ viewport: { width, height }, hasTouch: extra.includes("touch"), colorScheme: "light" });
 p.on("console", (m) => /vite/.test(m.text()) || console.log("[" + m.type() + "]", m.text().slice(0, 400)));
 p.on("pageerror", (e) => console.log("[pageerror]", e.message.slice(0, 400)));

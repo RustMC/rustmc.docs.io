@@ -1,8 +1,7 @@
 // Moves the pointer left and right over a page head and keeps both pictures: node depth.mjs BASE OUTDIR page/
-import { createRequire } from "node:module";
-const { chromium } = createRequire(new URL("../site/package.json", import.meta.url))("playwright-core");
+import { chromium, chrome } from "./chrome.mjs";
 const [base, dir, ...pages] = process.argv.slice(2);
-const b = await chromium.launch({ executablePath: "/usr/local/bin/google-chrome", headless: true, args: ["--ignore-gpu-blocklist", "--enable-gpu"] });
+const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--ignore-gpu-blocklist", "--enable-gpu"] });
 await Promise.all(pages.map(async (page) => {
   const p = await b.newPage({ viewport: { width: 1200, height: 700 } });
   p.on("console", (m) => ["error", "warning"].includes(m.type()) && console.log(page, m.text().slice(0, 300)));

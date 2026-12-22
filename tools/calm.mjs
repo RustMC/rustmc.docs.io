@@ -1,8 +1,7 @@
 // Looks at the page for people who asked for less motion, and at a few spots by hand: node calm.mjs URL OUTDIR
-import { createRequire } from "node:module";
-const { chromium } = createRequire(new URL("../site/package.json", import.meta.url))("playwright-core");
+import { chromium, chrome } from "./chrome.mjs";
 const [url, dir] = process.argv.slice(2);
-const b = await chromium.launch({ executablePath: "/usr/local/bin/google-chrome", headless: true, args: ["--ignore-gpu-blocklist", "--enable-gpu"] });
+const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--ignore-gpu-blocklist", "--enable-gpu"] });
 const open = async (options) => {
   const p = await (await b.newContext(options)).newPage();
   p.on("console", (m) => ["error", "warning"].includes(m.type()) && console.log("[" + m.type() + "]", m.text().slice(0, 300)));

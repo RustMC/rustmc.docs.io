@@ -1,7 +1,6 @@
 // Checks jumping and flying in walk-around mode by the camera's real height.
-import { createRequire } from "node:module";
-const { chromium } = createRequire(new URL("../site/package.json", import.meta.url))("playwright-core");
-const b = await chromium.launch({ executablePath: "/usr/local/bin/google-chrome", headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
+import { chromium, chrome } from "./chrome.mjs";
+const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
 const p = await b.newPage({ viewport: { width: 900, height: 600 } });
 await p.goto(process.argv[2]);
 await p.waitForSelector("[data-explore]:not([hidden])", { timeout: 25000 });

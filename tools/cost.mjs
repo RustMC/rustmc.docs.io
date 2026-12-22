@@ -1,7 +1,6 @@
 // Shows what each part of a picture costs, in milliseconds, at one place.
-import { createRequire } from "node:module";
-const { chromium } = createRequire(new URL("../site/package.json", import.meta.url))("playwright-core");
-const b = await chromium.launch({ executablePath: "/usr/local/bin/google-chrome", headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
+import { chromium, chrome } from "./chrome.mjs";
+const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
 const p = await b.newPage({ viewport: { width: 1440, height: 810 } });
 await p.goto(process.argv[2] + "#debug");
 await p.waitForSelector("#loading.over", { state: "attached", timeout: 25000 });

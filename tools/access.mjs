@@ -2,12 +2,11 @@
 // Why without the 3D world: the pages have to be complete for people who do not get it.
 // Exits with an error when axe-core finds something or a page logs an error.
 import { createRequire } from "node:module";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { chromium, chrome } from "./chrome.mjs";
 const need = createRequire(new URL("../site/package.json", import.meta.url));
-const { chromium } = need("playwright-core");
 const axe = readFileSync(need.resolve("axe-core/axe.min.js"), "utf8");
 const base = process.argv[2] ?? "http://127.0.0.1:4400/";
-const chrome = ["/usr/local/bin/google-chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync);
 const pages = ["", "docs/", "docs/parity/", "docs/server/", "blog/", "blog/inside-the-chunk-engine/", "progress/", "updates/", "download/", "sponsor/", "tester/", "404.html"];
 const browser = await chromium.launch({ executablePath: chrome, headless: true, args: ["--disable-gpu", "--disable-3d-apis"] });
 let bad = 0;

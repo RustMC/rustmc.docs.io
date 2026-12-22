@@ -1,9 +1,8 @@
 // Visits a published copy like a person would and says whether its parts work: node live.mjs BASE_URL OUTDIR
 // Why: under a sub-folder, and on GitHub Pages, files are served differently than at home.
-import { createRequire } from "node:module";
-const { chromium } = createRequire(new URL("../site/package.json", import.meta.url))("playwright-core");
+import { chromium, chrome } from "./chrome.mjs";
 const [base, dir] = process.argv.slice(2);
-const b = await chromium.launch({ executablePath: "/usr/local/bin/google-chrome", headless: true, args: ["--ignore-gpu-blocklist", "--enable-gpu"] });
+const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--ignore-gpu-blocklist", "--enable-gpu"] });
 const watch = (p, name) => {
   p.on("pageerror", (e) => console.log(name, "[pageerror]", e.message));
   p.on("console", (m) => m.type() === "error" && console.log(name, "[error]", m.text().slice(0, 200)));

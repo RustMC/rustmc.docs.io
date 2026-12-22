@@ -1,10 +1,9 @@
 // Measures loading time and frames per second at a few places of the home page.
 // node speed.mjs URL WxH     (run it alone; other work makes the numbers wrong)
-import { createRequire } from "node:module";
-const { chromium } = createRequire(new URL("../site/package.json", import.meta.url))("playwright-core");
+import { chromium, chrome } from "./chrome.mjs";
 const [url, size] = process.argv.slice(2);
 const [width, height] = size.split("x").map(Number);
-const b = await chromium.launch({ executablePath: "/usr/local/bin/google-chrome", headless: true, args: ["--use-angle=" + (process.env.ANGLE ?? "default"), "--ignore-gpu-blocklist", "--enable-gpu"] });
+const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--use-angle=" + (process.env.ANGLE ?? "default"), "--ignore-gpu-blocklist", "--enable-gpu"] });
 const p = await b.newPage({ viewport: { width, height } });
 p.on("pageerror", (e) => console.log("[pageerror]", e.message));
 p.on("console", (m) => ["error", "warning"].includes(m.type()) && console.log("[" + m.type() + "]", m.text().slice(0, 200)));
