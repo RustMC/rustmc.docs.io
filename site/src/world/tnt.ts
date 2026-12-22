@@ -49,11 +49,11 @@ export class Tnt {
     this.box = new THREE.BoxGeometry(0.98, 0.98, 0.98);
     const uv = this.box.getAttribute("uv");
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2 + (i >= 8 && i < 16 ? 0.5 : 0));
-    // Debris wears the colours of dirt and stone; instances only differ in place.
+    // Debris is speckled with dirt and stone; instances only differ in place.
     const material = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: figureVertex.replace("uniform mat4 modelMatrix", "in mat4 instanceMatrix;\nuniform mat4 modelMatrix").replaceAll("modelMatrix * vec4(position", "modelMatrix * instanceMatrix * vec4(position").replace("mat3(modelMatrix) * normal", "mat3(instanceMatrix) * normal"),
-      fragmentShader: figureFragment.replace("texture(skin, vUv).rgb", "mix(vec3(0.22, 0.13, 0.08), vec3(0.26, 0.26, 0.27), step(0.5, fract(vUv.x * 2.0 + vUv.y)))"),
+      fragmentShader: figureFragment.replace("void main()", "float speck(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nvoid main()").replace("texture(skin, vUv).rgb", "mix(vec3(0.22, 0.13, 0.08), vec3(0.26, 0.26, 0.27), step(0.6, speck(floor(vUv * 4.0)))) * (0.75 + 0.5 * speck(floor(vUv * 8.0) + 9.0))"),
       uniforms: { ...engine.uniforms, skin: { value: this.map }, sky: { value: 1 }, lamp: { value: 0 } },
     });
     this.cubes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, BITS);
