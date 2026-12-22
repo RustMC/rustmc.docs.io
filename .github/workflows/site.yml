@@ -36,6 +36,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          check-latest: true # The runner's own copy can lack the newest security fixes.
           cache: npm
           cache-dependency-path: site/package-lock.json
       # The workflow token cannot read a user's Sponsors listing; with a

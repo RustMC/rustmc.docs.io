@@ -2,6 +2,7 @@
   "name": "rustmc-website",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22.23.4" },
   "scripts": {
     "dev": "astro dev",
     "build": "astro build && pagefind --site dist",
@@ -10,7 +11,7 @@
   "dependencies": {
     "@fontsource-variable/geologica": "^5.3.1",
     "@fontsource/jersey-10": "^5.3.1",
-    "astro": "7.4.1",
+    "astro": "7.4.14",
     "marked": "^18.4.4",
     "pagefind": "^1.6.0",
     "three": "^0.188.0"
