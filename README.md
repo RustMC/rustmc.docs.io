@@ -13,7 +13,7 @@ around in that world, and fly through its caves.
 git clone https://github.com/RustMC/RustMC.git upstream
 node pipeline/content.mjs upstream HEAD       # docs, progress, updates, numbers
 cd site
-npm ci           # once
+npm ci           # once; needs Node.js 22.23.4 or newer
 npm run build    # writes dist/ and the search index
 npm run preview  # http://127.0.0.1:4400
 ```
