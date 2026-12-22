@@ -40,6 +40,7 @@ export interface ChunkMesh {
 }
 export type Reply =
   | ChunkMesh
+  | { kind: "coming"; part: number }
   | { kind: "world"; blocks: Uint8Array; tint: Uint8Array; lightMs: number }
   | { kind: "meshed"; slot: number; ms: number }
   | { kind: "failed"; reason: string };
@@ -71,15 +72,30 @@ function remesh(count: number) {
   for (const chunk of chunks) mesh(0, chunk % across, Math.floor(chunk / across));
 }
 
+/** Reads a file and tells how much of it is here, 0 to 1. Why: on a slow line the world takes a minute. */
+async function download(url: string) {
+  const answer = await fetch(url);
+  if (!answer.ok || !answer.body) throw new Error(`${url}: ${answer.status}`);
+  const size = Number(answer.headers.get("content-length"));
+  let got = 0, told = 0;
+  const counted = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+    transform(piece, out) {
+      got += piece.length;
+      // A server that packs the file again names the packed size, so this may pass the end.
+      const part = size ? Math.min(1, got / size) : 0;
+      if (part - told >= 0.01) send({ kind: "coming", part: (told = part) });
+      out.enqueue(piece);
+    },
+  });
+  return new Response(answer.body.pipeThrough(counted)).arrayBuffer();
+}
+
 async function start(base: string, order: number[]) {
   const [code, packed] = await Promise.all([
     fetch(base + "world/mesher.wasm").then((r) => r.arrayBuffer()),
-    fetch(base + "world/world.bin.gz").then((r) => {
-      if (!r.ok || !r.body) throw new Error(`world.bin.gz: ${r.status}`);
-      // Some servers already unpack .gz files; look at the bytes to tell.
-      return r.arrayBuffer();
-    }),
+    download(base + "world/world.bin.gz"),
   ]);
+  // Some servers already unpack .gz files; look at the bytes to tell.
   const head = new Uint8Array(packed, 0, 2);
   const zipped = head[0] === 0x1f && head[1] === 0x8b;
   const raw = zipped

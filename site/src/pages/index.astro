@@ -37,7 +37,7 @@ const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stag
     <img class="poster" src={at("views/hero.webp")} alt="" />
     <canvas id="world"></canvas>
   </div>
-  <p class="loading" id="loading" role="status"><span>Loading chunks</span> <b>0</b> of {info.chunks}<i></i></p>
+  <p class="loading" id="loading" role="progressbar" aria-label="Loading the 3D world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Fetching the world</span> <b>0%</b><i></i></p>
 
   <main id="main" data-pagefind-body>
     <section data-scene="hero" id="hero">
@@ -252,10 +252,10 @@ const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stag
   .depth span { position: absolute; right: 30px; top: 1px; padding: .15rem .6rem .25rem; background: var(--calcite); color: var(--ink); white-space: nowrap; font-weight: 560; opacity: 0; pointer-events: none; }
   .depth a:hover span, .depth a:focus-visible span { opacity: 1; }
   .depth output { position: absolute; right: -4px; top: calc(100% + 12px); font: 400 1.35rem/1 var(--display); background: var(--calcite); padding: .2rem .45rem; white-space: nowrap; }
-  .loading { position: fixed; z-index: 25; right: 48px; bottom: 28px; margin: 0; background: var(--calcite); padding: .5rem .9rem .8rem; font-weight: 500; transition: opacity .5s; }
+  .loading { position: fixed; z-index: 25; right: 48px; bottom: 28px; margin: 0; background: var(--calcite); padding: .5rem .9rem .8rem; font-weight: 500; transition: opacity .5s, visibility .5s; }
   .loading b { display: inline-block; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
   .loading i { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%; background: var(--patina); transform-origin: left; transform: scaleX(var(--part, 0)); }
-  .loading.over, html:not(.js) .loading { opacity: 0; pointer-events: none; }
+  .loading.over, html:not(.js) .loading { opacity: 0; visibility: hidden; pointer-events: none; }
 
   .hud { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
   .cross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; translate: -50% -50%; background: linear-gradient(#fff, #fff) center/2px 100% no-repeat, linear-gradient(#fff, #fff) center/100% 2px no-repeat; mix-blend-mode: difference; }

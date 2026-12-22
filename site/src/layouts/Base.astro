@@ -90,16 +90,21 @@ const here = Astro.url.pathname;
       /* Search runs on an index that Pagefind writes when the site is built. */
       const dialog = document.getElementById("search") as HTMLDialogElement;
       const input = dialog.querySelector("input")!, list = dialog.querySelector("ul")!;
-      let finder: any = null;
-      const open = async () => {
-        dialog.showModal();
+      // A promise, so that words typed while the search still loads are not lost.
+      let finder: Promise<any> | null = null;
+      const load = () => (finder ??= import(/* @vite-ignore */ import.meta.env.BASE_URL.replace(/\/?$/, "/") + "pagefind/pagefind.js").catch((e) => {
+        finder = null; // The next try loads it again.
+        throw e;
+      }));
+      const say = (text: string) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        list.replaceChildren(item);
+      };
+      const open = () => {
+        if (!dialog.open) dialog.showModal();
         input.focus();
-        if (finder) return;
-        try {
-          finder = await import(/* @vite-ignore */ import.meta.env.BASE_URL.replace(/\/?$/, "/") + "pagefind/pagefind.js");
-        } catch {
-          list.innerHTML = "<li>Search works in the built site. Run <code>npm run build</code> first.</li>";
-        }
+        load().catch(() => {}); // Said below, once somebody types.
       };
       document.getElementById("find")!.addEventListener("click", open);
       document.addEventListener("keydown", (e) => {
@@ -112,10 +117,16 @@ const here = Astro.url.pathname;
       });
       input.addEventListener("input", async () => {
         const asked = input.value.trim();
-        if (!finder || !asked) { if (finder) list.replaceChildren(); return; }
-        const found = await finder.debouncedSearch(asked, {}, 120);
-        if (!found) return;
-        const pages = await Promise.all(found.results.slice(0, 8).map((r: any) => r.data()));
+        if (!asked) return list.replaceChildren();
+        if (!list.childElementCount) say("Searching");
+        let pages: any[];
+        try {
+          const found = await (await load()).debouncedSearch(asked, {}, 120);
+          if (!found) return; // Somebody typed on; that search answers.
+          pages = await Promise.all(found.results.slice(0, 8).map((r: any) => r.data()));
+        } catch {
+          return say("The search did not load. Check your connection, then type again.");
+        }
         if (input.value.trim() !== asked) return;
         list.replaceChildren(...pages.map((page: any) => {
           const item = document.createElement("li"), link = document.createElement("a"), name = document.createElement("strong"), text = document.createElement("span");
@@ -126,7 +137,7 @@ const here = Astro.url.pathname;
           item.append(link);
           return item;
         }));
-        if (!pages.length) list.innerHTML = "<li>Nothing found. Try a shorter word.</li>";
+        if (!pages.length) say("Nothing found. Try a shorter word.");
       });
     </script>
   </body>
