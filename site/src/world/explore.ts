@@ -6,6 +6,7 @@
  * TODO: controls for phones; the page hides the button on touch screens.
  */
 import * as THREE from "three";
+import { blockId } from "./common";
 import table from "./blocks.json";
 import info from "./world.json";
 import { type Engine, HALF } from "./engine";
@@ -14,9 +15,7 @@ import { HOTBAR } from "./hotbar";
 
 const SIZE = { half: 0.3, tall: 1.8, eyes: 1.62 };
 const REACH = 6;
-const id = (name: string) => table.blocks.findIndex((b) => b.name === name);
-const WATER = id("water"), BEDROCK = id("bedrock");
-export { HOTBAR };
+const WATER = blockId("water"), BEDROCK = blockId("bedrock");
 
 export class Explorer {
   active = false;
@@ -236,7 +235,7 @@ export class Explorer {
 
   private build() {
     if (!this.target) return;
-    const block = id(HOTBAR[this.slot]), at = this.target.before;
+    const block = blockId(HOTBAR[this.slot]), at = this.target.before;
     this.put(at, block);
     if (this.blocked(this.at)) return this.put(at, 0);
     this.noise(420, 0.08, 0.2);

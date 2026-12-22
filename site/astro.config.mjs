@@ -1,3 +1,4 @@
+// The site is built to plain files; SITE_BASE is the folder it is served under.
 import { defineConfig } from "astro/config";
 
 export default defineConfig({

@@ -7,6 +7,7 @@
  * are centred on the world, so the cut face people scroll down is at z = 200.
  */
 import * as THREE from "three";
+import { randomFrom } from "./common";
 import table from "./blocks.json";
 import info from "./world.json";
 import type { ChunkMesh, Reply, Request } from "./worker";
@@ -365,8 +366,7 @@ export class Engine {
   }
 
   private clouds(block: (n: string, v: string, f: string, m?: THREE.ShaderMaterialParameters, o?: Record<string, THREE.IUniform>) => THREE.Material) {
-    let seed = 7;
-    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const random = randomFrom(7);
     const place: number[] = [], size: number[] = [];
     for (const [count, y, spread] of [[34, 212, 900], [90, -118, 900]] as const) {
       for (let c = 0; c < count; c++) {

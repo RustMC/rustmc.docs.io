@@ -6,12 +6,10 @@
  * hundreds cost no more of the processor than one.
  */
 import * as THREE from "three";
-import table from "./blocks.json";
+import { blockId, randomFrom } from "./common";
 import info from "./world.json";
 import { type Engine, HALF } from "./engine";
 import { LIGHT } from "./shaders";
-
-const id = (name: string) => table.blocks.findIndex((b) => b.name === name);
 
 const moteVertex = /* glsl */ `
 precision highp float;
@@ -117,10 +115,9 @@ function instanced(shape: THREE.BufferGeometry, homes: number[]) {
 export function addLife(engine: Engine) {
   const blocks = engine.blocks;
   if (!blocks) return;
-  let seed = 11;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const random = randomFrom(11);
   const at = (x: number, y: number, z: number) => blocks[(y * info.size + z) * info.size + x];
-  const leaves = id("cherry_leaves"), grass = id("grass_block");
+  const leaves = blockId("cherry_leaves"), grass = blockId("grass_block");
   const petals: number[] = [], flies: number[] = [];
   const many = engine.quality.strong ? 700 : 300;
   for (let tries = 0; tries < 900000 && (petals.length < many * 4 || flies.length < 260 * 4); tries++) {

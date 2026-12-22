@@ -7,6 +7,7 @@
  * more holds all nine together for the last steps.
  */
 import * as THREE from "three";
+import { blockId } from "./common";
 import table from "./blocks.json";
 import info from "./world.json";
 import { type Engine, HALF } from "./engine";
@@ -39,8 +40,7 @@ export class Stages {
 
   prepare() {
     if (!this.engine.blocks) return;
-    const id = (name: string) => table.blocks.findIndex((b) => b.name === name);
-    const stone = id("stone"), deepslate = id("deepslate");
+    const stone = blockId("stone"), deepslate = blockId("deepslate");
     // What decoration adds: ores, trees and plants.
     const before = table.blocks.map((b, i) =>
       b.name.startsWith("deepslate_") ? deepslate : b.name.endsWith("_ore") ? stone

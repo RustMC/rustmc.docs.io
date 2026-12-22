@@ -6,12 +6,13 @@
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { blockId } from "./common";
 import table from "./blocks.json";
 import info from "./world.json";
 import { ACROSS, type Engine, HALF } from "./engine";
 import { figureFragment, figureVertex } from "./shaders";
 
-const WATER = table.blocks.findIndex((b) => b.name === "water");
+const WATER = blockId("water");
 
 /** Block at a place in the page's coordinates; 0 outside the world. */
 export function blockAt(engine: Engine, x: number, y: number, z: number) {

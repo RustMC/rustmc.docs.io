@@ -3,7 +3,7 @@
 import { chromium, chrome } from "./chrome.mjs";
 const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
 const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, colorScheme: "light" });
-await p.goto(process.argv[2]);
+await p.goto(process.argv[2].replace(/#.*/, "") + "#debug"); // makes window.engine available
 await p.waitForSelector("#loading.over", { state: "attached", timeout: 25000 });
 await p.waitForTimeout(1500);
 await p.addStyleTag({ content: "main, .bar, .depth, .loading { visibility: hidden !important }" });

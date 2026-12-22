@@ -7,7 +7,7 @@ const b = await chromium.launch({ executablePath: chrome, headless: true, args: 
 const p = await b.newPage({ viewport: { width, height }, hasTouch: extra.includes("touch"), colorScheme: "light" });
 p.on("console", (m) => /vite/.test(m.text()) || console.log("[" + m.type() + "]", m.text().slice(0, 400)));
 p.on("pageerror", (e) => console.log("[pageerror]", e.message.slice(0, 400)));
-await p.goto(url, { waitUntil: "load" });
+await p.goto(url.replace(/#.*/, "") + "#debug", { waitUntil: "load" }); // makes window.engine available
 if (extra.includes("night")) await p.click("#sky");
 const hour = extra.match(/hour=([\d.]+)/)?.[1];
 if (hour) await p.evaluate((h) => { const e = document.getElementById("hour"); e.value = h; e.dispatchEvent(new Event("input")); }, hour);

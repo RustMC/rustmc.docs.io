@@ -6,6 +6,7 @@
  * skins are our own, made here from boxes and speckled colours.
  */
 import * as THREE from "three";
+import { randomFrom } from "./common";
 import table from "./blocks.json";
 import { blockAt, floorBelow } from "./crabs";
 import { ACROSS, type Engine, HALF } from "./engine";
@@ -53,8 +54,7 @@ const names = Object.keys(SWATCHES);
 function skin() {
   // One strip of 16x16 swatches.
   const width = names.length * 16, data = new Uint8Array(width * 16 * 4);
-  let seed = 9;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const random = randomFrom(9);
   names.forEach((name, n) => {
     const tones = SWATCHES[name].map((t) => [1, 3, 5].map((i) => parseInt(t.slice(i, i + 2), 16)));
     for (let y = 0; y < 16; y++)

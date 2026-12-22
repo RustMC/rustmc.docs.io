@@ -2,7 +2,7 @@
 import { chromium, chrome } from "./chrome.mjs";
 const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
 const p = await b.newPage({ viewport: { width: 900, height: 600 } });
-await p.goto(process.argv[2]);
+await p.goto(process.argv[2].replace(/#.*/, "") + "#debug"); // makes window.engine available
 await p.waitForSelector("[data-explore]:not([hidden])", { timeout: 25000 });
 await p.click("[data-explore]"); await p.waitForTimeout(1500);
 const watch = (ms) => p.evaluate((ms) => new Promise((done) => {

@@ -4,13 +4,13 @@
  * This is a toy of the page, not a feature of the RustMC server.
  */
 import * as THREE from "three";
-import table from "./blocks.json";
+import { blockId, randomFrom } from "./common";
 import info from "./world.json";
 import { blockAt, isSolid } from "./crabs";
 import { type Engine, HALF } from "./engine";
 import { figureFragment, figureVertex } from "./shaders";
 
-const BEDROCK = table.blocks.findIndex((b) => b.name === "bedrock"), WATER = table.blocks.findIndex((b) => b.name === "water");
+const BEDROCK = blockId("bedrock"), WATER = blockId("water");
 const FUSE = 2.4, REACH = 5.2, BITS = 150;
 
 interface Charge { mesh: THREE.Mesh; speed: THREE.Vector3; left: number; bright: THREE.IUniform }
@@ -19,8 +19,7 @@ interface Bit { at: THREE.Vector3; speed: THREE.Vector3; turn: THREE.Vector3; si
 /** Red sides with a pale band, drawn here pixel by pixel. */
 function skin() {
   const data = new Uint8Array(32 * 16 * 4);
-  let seed = 5;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const random = randomFrom(5);
   for (let y = 0; y < 16; y++)
     for (let x = 0; x < 32; x++) {
       const top = x >= 16, band = y > 5 && y < 10, stick = x % 4 === 0, wobble = 0.9 + random() * 0.15;
@@ -84,11 +83,16 @@ export class Tnt {
 
   /** Forgets everything in the air, when somebody leaves the world. */
   clear() {
-    this.charges.forEach((c) => this.engine.scene.remove(c.mesh));
+    this.charges.forEach((c) => this.drop(c));
     this.charges = [];
     this.bits = [];
     this.cubes.count = 0;
     this.shake = this.flash = 0;
+  }
+
+  private drop(charge: Charge) {
+    this.engine.scene.remove(charge.mesh);
+    (charge.mesh.material as THREE.Material).dispose();
   }
 
   private wall(at: THREE.Vector3) {
@@ -135,7 +139,7 @@ export class Tnt {
 
   private bang(charge: Charge) {
     const at = charge.mesh.position;
-    this.engine.scene.remove(charge.mesh);
+    this.drop(charge);
     this.charges.splice(this.charges.indexOf(charge), 1);
     const cells: [number, number, number][] = [];
     const centre = [at.x + HALF, at.y - info.minY, at.z + HALF];

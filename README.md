@@ -49,7 +49,7 @@ pipeline/views.sh                             # pictures to WebP
 blender -b -P "$PWD/pipeline/film.py"         # film and moving page heads in 4K, about five hours
 pipeline/film.sh film progress blog download  # frames to video; needs ffmpeg
 python3 pipeline/flight.py                    # the way through the caves
-node tools/poster.mjs http://127.0.0.1:4400/#debug poster.png  # first picture
+node tools/poster.mjs http://127.0.0.1:4400/ poster.png  # first picture
 ```
 
 To serve the site from a sub-folder, build with `SITE_BASE=/folder/`.

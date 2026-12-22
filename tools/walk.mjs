@@ -5,7 +5,7 @@ const b = await chromium.launch({ executablePath: chrome, headless: true, args: 
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 p.on("console", (m) => m.type() !== "debug" && console.log("[" + m.type() + "]", m.text().slice(0, 300)));
 p.on("pageerror", (e) => console.log("[pageerror]", e.stack.slice(0, 600)));
-await p.goto(url);
+await p.goto(url.replace(/#.*/, "") + "#debug"); // makes window.engine available
 await p.waitForSelector("[data-explore]:not([hidden])", { timeout: 25000 });
 await p.waitForTimeout(500);
 await p.click("[data-explore]");
