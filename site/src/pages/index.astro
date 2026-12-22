@@ -1,6 +1,5 @@
 ---
 // Home: one descent from the sky to bedrock through a world RustMC generated.
-import { existsSync } from "node:fs";
 import Base from "../layouts/Base.astro";
 import status from "../data/status.json";
 import info from "../world/world.json";
@@ -28,9 +27,6 @@ const WORKS = [
   ["Together", "Chat, commands, and seeing each other move, sneak, hold items and wear armor."],
   ["Your files", "Worlds and players are saved in Minecraft's own formats."],
 ];
-// The film takes hours to render, so the page also works without it.
-// TODO: drop this check once film.webm is in public/film.
-const film = existsSync("public/film/film.webm");
 const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stages", "Chunks"], ["works", "What works"], ["plan", "The plan"], ["start", "Start"], ["end", "Bedrock"]];
 ---
 <Base bare facts={homeFacts(Astro.site!)}>
@@ -60,7 +56,7 @@ const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stag
         <p>Compared with worlds of the official server, about 98% of the blocks are the same. <a href={at("docs/parity/")}>How that is measured</a></p>
         <label class="sun">Move the sun<input type="range" id="hour" min="0.05" max="1" step="0.01" value="0.36" /></label>
         <div class="keys">
-          {film && <button class="key" type="button" data-film>Watch the film</button>}
+          <button class="key" type="button" data-film>Watch the film</button>
           <button class="key" type="button" data-flight hidden>Fly through the caves</button>
         </div>
         <p class="small" id="meshed">Rust draws this page too: a small Rust program in your browser lights the world and finds the faces to show.</p>
@@ -162,14 +158,14 @@ const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stag
     <span aria-hidden="true"><i></i></span>
   </div>
 
-  {film && <dialog class="film" id="film" aria-label="The film">
-    <video controls playsinline preload="none" poster={at("views/sponsor.webp")}>
+  <dialog class="film" id="film" aria-label="The film">
+    <video controls playsinline preload="none" poster={at("views/film.webp")}>
       <source src={at("film/film-4k.webm")} type="video/webm; codecs=av01.0.12M.08" media="(min-width: 2200px), (min-resolution: 1.5dppx) and (min-width: 1100px)" />
       <source src={at("film/film.webm")} type="video/webm; codecs=av01.0.08M.08" />
       <source src={at("film/film.mp4")} type="video/mp4" />
     </video>
     <p>Rendered in Blender, from the same blocks as this page. <button class="key small" type="button">Close</button></p>
-  </dialog>}
+  </dialog>
 </Base>
 
 <script>

@@ -111,7 +111,3 @@ Font License 1.1. three.js, Astro, marked and Pagefind are under the MIT License
 
 Not an official Minecraft product. Not approved by or associated with Mojang or
 Microsoft.
-
-## Still to do
-
-- TODO: add the film (`film.webm`, `film-4k.webm`, `film.mp4` in `site/public/film/`). Its button appears once the file is there.

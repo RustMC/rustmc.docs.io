@@ -18,7 +18,8 @@ await Promise.all([
     console.log("desk: 3D world loaded");
     await p.click('header a[href$="/docs/"]'); await p.waitForTimeout(250); await p.screenshot({ path: `${dir}/v1.png` });
     await p.waitForTimeout(900);
-    await p.keyboard.press("Control+k"); await p.waitForTimeout(400); await p.keyboard.type("view distance"); await p.waitForTimeout(1500);
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(400); await p.keyboard.type("view distance");
+    await p.waitForSelector("#search li a", { timeout: 30000 }).catch(() => {});
     console.log("desk: search finds", await p.evaluate(() => document.querySelectorAll("#search li a").length), "pages");
     await p.keyboard.press("Enter"); await p.waitForTimeout(900); console.log("desk: opened", p.url());
     await p.goto(base + "updates/ee8da18/", { waitUntil: "commit" }).catch(() => {}); await p.waitForTimeout(2500); console.log("desk: old change link goes to", p.url());
