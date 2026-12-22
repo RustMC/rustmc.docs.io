@@ -13,7 +13,7 @@ await Promise.all([
     const p = await b.newPage({ viewport: { width: 1440, height: 810 } });
     watch(p, "desk");
     await p.goto(base);
-    await p.waitForSelector("[data-flight]:not([hidden])", { timeout: 45000, state: "attached" });
+    await p.waitForSelector("[data-flight]:not([hidden])", { timeout: 75000, state: "attached" });
     await p.waitForTimeout(800); await p.screenshot({ path: `${dir}/v0.png` });
     console.log("desk: 3D world loaded");
     await p.click('header a[href$="/docs/"]'); await p.waitForTimeout(250); await p.screenshot({ path: `${dir}/v1.png` });
@@ -28,7 +28,7 @@ await Promise.all([
     const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const p = await c.newPage(); watch(p, "phone");
     await p.goto(base);
-    await p.waitForSelector("[data-flight]:not([hidden])", { timeout: 45000, state: "attached" });
+    await p.waitForSelector("[data-flight]:not([hidden])", { timeout: 75000, state: "attached" });
     await p.waitForTimeout(800); await p.screenshot({ path: `${dir}/v2.png` });
     await p.evaluate(() => document.querySelector("[data-flight]").click());
     await p.waitForTimeout(6000); await p.screenshot({ path: `${dir}/v3.png` });

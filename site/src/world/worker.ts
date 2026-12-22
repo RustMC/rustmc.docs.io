@@ -72,22 +72,80 @@ function remesh(count: number) {
   for (const chunk of chunks) mesh(0, chunk % across, Math.floor(chunk / across));
 }
 
-/** Reads a file and tells how much of it is here, 0 to 1. Why: on a slow line the world takes a minute. */
+/** After this many ms a download is judged, and later the second one against it. */
+const PATIENCE = 4000;
+/** A download that needs longer than this many ms from then on gets a rival. */
+const LONG = 6000;
+
+/** One download of a file, with what is needed to judge its speed. */
+class Download {
+  private got = 0;
+  private size = 0;
+  private since = performance.now();
+  private stop = new AbortController();
+  readonly whole: Promise<ArrayBuffer>;
+
+  constructor(url: string, options: RequestInit, private tell: (part: number) => void) {
+    this.whole = this.read(url, options);
+    this.whole.catch(() => {}); // Whoever waits for the file hears of it too.
+  }
+
+  private async read(url: string, options: RequestInit) {
+    const answer = await fetch(url, { ...options, signal: this.stop.signal });
+    if (!answer.ok || !answer.body) throw new Error(`${url}: ${answer.status}`);
+    this.size = Number(answer.headers.get("content-length"));
+    const counted = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+      transform: (piece, out) => {
+        this.got += piece.length;
+        // A server that packs the file again names the packed size, so this may pass the end.
+        if (this.size) this.tell(Math.min(1, this.got / this.size));
+        out.enqueue(piece);
+      },
+    });
+    return new Response(answer.body.pipeThrough(counted)).arrayBuffer();
+  }
+
+  /** How many ms it still needs at its speed so far. */
+  left() {
+    return this.got && this.size ? ((this.size - this.got) / this.got) * (performance.now() - this.since) : Infinity;
+  }
+
+  cancel() {
+    this.stop.abort();
+  }
+}
+
+/**
+ * Fetches a large file, telling the page how much of it is here.
+ *
+ * Why sometimes twice: about one connection in sixteen to the host of this site
+ * was measured at 45 KB a second and stayed there, while others at the same
+ * moment ran at 1,000. A request without credentials gets a connection of its
+ * own in Chrome, so a crawling download gets a rival, and the slower of the two
+ * is dropped. Firefox shares one connection; there the first simply goes on.
+ */
 async function download(url: string) {
-  const answer = await fetch(url);
-  if (!answer.ok || !answer.body) throw new Error(`${url}: ${answer.status}`);
-  const size = Number(answer.headers.get("content-length"));
-  let got = 0, told = 0;
-  const counted = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
-    transform(piece, out) {
-      got += piece.length;
-      // A server that packs the file again names the packed size, so this may pass the end.
-      const part = size ? Math.min(1, got / size) : 0;
-      if (part - told >= 0.01) send({ kind: "coming", part: (told = part) });
-      out.enqueue(piece);
-    },
-  });
-  return new Response(answer.body.pipeThrough(counted)).arrayBuffer();
+  let told = 0;
+  const tell = (part: number) => {
+    if (part - told >= 0.01) send({ kind: "coming", part: (told = part) });
+  };
+  const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+  const first = new Download(url, {}, tell);
+  const state = await Promise.race([first.whole.then(() => "here", () => "failed"), wait(PATIENCE).then(() => "coming")]);
+  if (state === "here" || (state === "coming" && first.left() < LONG)) return first.whole;
+  const second = new Download(url, { credentials: "omit", cache: "no-store" }, tell);
+  const judge = setTimeout(() => {
+    // Only a clear lead counts: the first already has more of the file.
+    if (second.left() < first.left() * 0.7) first.cancel();
+    else if (first.left() < Infinity) second.cancel();
+  }, PATIENCE);
+  try {
+    return await Promise.any([first.whole, second.whole]);
+  } finally {
+    clearTimeout(judge);
+    first.cancel();
+    second.cancel();
+  }
 }
 
 async function start(base: string, order: number[]) {
