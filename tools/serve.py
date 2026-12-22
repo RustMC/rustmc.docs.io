@@ -3,6 +3,8 @@
   python3 tools/serve.py FOLDER [PORT] [/base/] [KB a second]
 
 With a speed, all files together come no faster than that, like a slow line.
+With "unlucky" as the speed, the first request for the world crawls at 12 KB a
+second and the next one does not, like the unlucky connections of a real host.
 """
 import sys
 import threading
@@ -12,7 +14,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 folder, port, base = Path(sys.argv[1]).resolve(), int((sys.argv[2:] or [4400])[0]), (sys.argv[3:] or ["/"])[0]
-speed = float((sys.argv[4:] or [0])[0]) * 1000
+unlucky, asked = (sys.argv[4:] or [0])[0] == "unlucky", set()
+speed = 12000 if unlucky else float((sys.argv[4:] or [0])[0]) * 1000
 line, PIECE = threading.Lock(), 4096
 
 
@@ -22,7 +25,9 @@ class Handler(SimpleHTTPRequestHandler):
         return super().translate_path("/" + clean.removeprefix(base) if clean.startswith(base) else "/404.html")
 
     def copyfile(self, source, target):
-        while speed and (piece := source.read(PIECE)):
+        slow = speed and not (unlucky and (self.path in asked or not self.path.endswith("world.bin.gz")))
+        asked.add(self.path)
+        while slow and (piece := source.read(PIECE)):
             with line:  # One line for everybody: pieces go out one after another.
                 time.sleep(len(piece) / speed)
             target.write(piece)

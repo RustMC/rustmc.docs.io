@@ -73,6 +73,7 @@ node tools/sharp.mjs http://127.0.0.1:4400/ out 1    # pictures to judge sharpne
 node tools/passes.mjs 1920x1080 URL URL       # what a picture costs, one build against another
 node tools/others.mjs http://127.0.0.1:4400/  # other sites a page talks to; there should be none
 python3 tools/serve.py site/dist 4404 / 90    # a server as slow as 90 KB a second
+python3 tools/serve.py site/dist 4404 / unlucky  # one on which the first try for the world crawls
 node tools/slow.mjs http://127.0.0.1:4404/ .  # what a visitor sees on it
 ```
 
