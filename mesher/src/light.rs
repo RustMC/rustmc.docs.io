@@ -150,10 +150,9 @@ impl World {
         }
     }
 
-    /// Opens up the caves around a player. Returns the chunks that changed.
-    pub fn look_from(&mut self, cell: usize, steps: usize) -> Vec<u32> {
+    /// Opens up the caves around some cells. Returns the chunks that changed.
+    pub fn look_from(&mut self, mut front: Vec<u32>, steps: usize) -> Vec<u32> {
         let mut visited = vec![0u64; self.seen.len()];
-        let mut front = vec![cell as u32];
         let mut changed = vec![false; self.sx / 16 * (self.sz / 16)];
         for _ in 0..steps {
             let mut next = Vec::new();
@@ -181,45 +180,62 @@ impl World {
             .collect()
     }
 
-    /// Puts a block somewhere. Returns the chunks to mesh again, nearest first.
-    pub fn set(&mut self, x: usize, y: usize, z: usize, block: u8) -> Vec<u32> {
-        let Some(cell) = self.inside(x as i32, y as i32, z as i32) else {
+    /// Puts one kind of block in some places. Returns the chunks to mesh again,
+    /// nearest to the first place first.
+    ///
+    /// Why all at once: an explosion changes hundreds of blocks, and lighting the
+    /// same surroundings again for each of them took seconds.
+    pub fn set(&mut self, places: &[[u32; 3]], block: u8) -> Vec<u32> {
+        let cells: Vec<usize> = places
+            .iter()
+            .filter_map(|p| self.inside(p[0] as i32, p[1] as i32, p[2] as i32))
+            .collect();
+        let Some(&first) = cells.first() else {
             return Vec::new();
         };
-        self.blocks[cell] = block;
+        let place = |cell: usize| (cell % self.sx, cell / self.sx % self.sz);
+        let (mut x0, mut z0) = place(first);
+        let (mut x1, mut z1) = (x0, z0);
+        for (x, z) in cells.iter().map(|&c| place(c)) {
+            (x0, x1) = (x0.min(x), x1.max(x));
+            (z0, z1) = (z0.min(z), z1.max(z));
+        }
         let reach = FULL as usize;
-        let (x0, x1) = (x.saturating_sub(reach), (x + reach + 1).min(self.sx));
-        let (z0, z1) = (z.saturating_sub(reach), (z + reach + 1).min(self.sz));
+        (x0, z0) = (x0.saturating_sub(reach), z0.saturating_sub(reach));
+        x1 = (x1 + reach + 1).min(self.sx);
+        z1 = (z1 + reach + 1).min(self.sz);
+        for &cell in &cells {
+            self.blocks[cell] = block;
+        }
         let width = self.sx / 16;
         let mut changed = vec![false; width * (self.sz / 16)];
-        let before: Vec<u8> = self
-            .columns(x0, x1, z0, z1)
-            .map(|c| self.light[c])
-            .collect();
+        let box_cells: Vec<usize> = self.columns(x0, x1, z0, z1).collect();
+        let before: Vec<u8> = box_cells.iter().map(|&c| self.light[c]).collect();
         self.light_box(x0, x1, z0, z1);
-        let cells: Vec<usize> = self.columns(x0, x1, z0, z1).collect();
-        for (cell, old) in cells.into_iter().zip(before) {
+        for (cell, old) in box_cells.into_iter().zip(before) {
             if self.light[cell] != old {
                 changed[self.chunk_of(cell)] = true;
             }
         }
-        if self.passes(cell) {
-            self.see(cell);
+        for &cell in &cells {
+            if self.passes(cell) {
+                self.see(cell);
+            }
+            changed[self.chunk_of(cell)] = true;
+            for side in self.around(cell) {
+                changed[self.chunk_of(side)] = true;
+            }
         }
-        for chunk in self.look_from(cell, LOOK_STEPS) {
+        let near = self.chunk_of(first);
+        for chunk in self.look_from(cells.iter().map(|&c| c as u32).collect(), LOOK_STEPS) {
             changed[chunk as usize] = true;
-        }
-        let own = self.chunk_of(cell);
-        changed[own] = true;
-        for side in self.around(cell) {
-            changed[self.chunk_of(side)] = true;
         }
         let mut list: Vec<u32> = (0..changed.len() as u32)
             .filter(|&c| changed[c as usize])
             .collect();
         list.sort_by_key(|&c| {
             let (dx, dz) = (c as usize % width, c as usize / width);
-            dx.abs_diff(x / 16) + dz.abs_diff(z / 16)
+            dx.abs_diff(near % width) + dz.abs_diff(near / width)
         });
         list
     }

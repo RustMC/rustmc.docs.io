@@ -7,7 +7,7 @@ p.on("console", (m) => ["error", "warning"].includes(m.type()) && console.log("[
 p.on("pageerror", (e) => console.log("[pageerror]", e.stack.slice(0, 400)));
 await p.goto(url + "#debug");
 await p.waitForSelector("[data-flight]:not([hidden])", { timeout: 40000, state: "attached" });
-await p.evaluate((s) => { const e = window.engine; e.pace = () => {}; e.scale = s; e.resize(); }, +scale);
+await p.evaluate((s) => { const e = window.engine; e.pace = () => {}; e.level = 0; e.quality.maxScale = s; e.resize(); }, +scale);
 for (const id of places.split(",")) {
   await p.evaluate((id) => { const e = document.getElementById(id); scrollTo({ top: e.getBoundingClientRect().top + scrollY + (e.offsetHeight - innerHeight) / 2, behavior: "instant" }); }, id);
   await p.waitForTimeout(2500);

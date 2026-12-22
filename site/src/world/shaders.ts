@@ -17,12 +17,13 @@ const vec3 FACE_V[6] = vec3[6](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
-struct Vertex { vec3 at; vec3 world; vec3 normal; vec2 corner; int face; int kind; float occlusion; };
+struct Vertex { vec3 at; vec3 world; vec3 normal; vec2 corner; ivec2 chunk; int face; int kind; float occlusion; };
 
 Vertex unpack() {
   Vertex v;
   uint a = data.x;
-  v.at = vec3(float(a & 31u), float((a >> 10) & 255u), float((a >> 5) & 31u));
+  v.chunk = ivec2((data.y >> 26) & 31u, (a >> 28) | ((data.y >> 31) << 4));
+  v.at = vec3(float(a & 31u) + float(v.chunk.x) * 16.0, float((a >> 10) & 255u), float((a >> 5) & 31u) + float(v.chunk.y) * 16.0);
   v.face = int((a >> 18) & 7u);
   v.normal = NORMALS[v.face];
   v.occlusion = float((a >> 21) & 3u);
@@ -31,13 +32,13 @@ Vertex unpack() {
   v.kind = int((a >> 25) & 7u);
   vec3 cell = (modelMatrix * vec4(v.at, 1.0)).xyz;
   float s = v.corner.x, t = v.corner.y;
-  if (v.kind == 1 || v.kind == 2) {
+  if (PLANTS && (v.kind == 1 || v.kind == 2)) {
     vec2 off = (vec2(hash(cell.xz), hash(cell.zx + 7.0)) - 0.5) * 0.35;
     v.at += vec3(0.12 + 0.76 * s, t, v.kind == 1 ? 0.12 + 0.76 * s : 0.88 - 0.76 * s);
     v.at.xz += off + t * wind * 0.13 * vec2(sin(time * 1.7 + cell.x * 0.35 + cell.z * 0.2), cos(time * 1.3 + cell.z * 0.3));
-  } else if (v.kind == 3) {
+  } else if (PLANTS && v.kind == 3) {
     v.at += vec3(s, 0.04, t);
-  } else if (v.kind == 4 || v.kind == 5) {
+  } else if (PLANTS && (v.kind == 4 || v.kind == 5)) {
     float turn = hash(cell.xz + cell.y) * 1.2 + (v.kind == 5 ? 1.5708 : 0.0);
     float r = (s - 0.5) * 1.62;
     v.at += vec3(0.5 + r * cos(turn), 0.5 + (t - 0.5) * 1.45, 0.5 + r * sin(turn));
@@ -56,45 +57,51 @@ Vertex unpack() {
 }
 
 /* Chunks that are not loaded are thrown out of view; new ones rise into place. */
-float shown() {
+float shown(ivec2 chunk) {
   if (revealOn < 0.5) return 1.0;
-  ivec2 chunk = ivec2(floor((modelMatrix[3].xz + 200.5) / 16.0));
   return texelFetch(reveal, chunk, 0).r;
 }
 `;
 
-export const blockVertex = /* glsl */ `
+/*
+ * What the fragments of a block need, in as few numbers as possible: handing
+ * them over for a million corners is what small graphics chips spend their time
+ * on. `plants` says whether this is for plants and loose leaves, or for blocks.
+ */
+const HANDED = (way: "in" | "out", plants: boolean) => /* glsl */ `
+${way} vec3 vAt;
+${way} vec4 vLight; // occlusion, sky, lamp, distance
+flat ${way} int vLook; // layer 8, face 3, kind 3, tint 1
+flat ${way} float vDrop;
+${plants ? `${way} vec2 vCorner;` : ""}
+`;
+
+export const blockVertex = (plants: boolean) => /* glsl */ `
 #define OVERLAP true
+#define PLANTS ${plants}
 precision highp float; precision highp int;
 ${UNPACK}
-out vec3 vAt, vWorld;
-flat out vec3 vNormal;
-flat out int vFace, vKind, vLayer, vTint;
-out vec2 vCorner;
-out float vOcclusion, vSky, vLamp, vNear;
+${HANDED("out", plants)}
 void main() {
   Vertex v = unpack();
-  float up = shown();
-  vAt = v.at; vWorld = v.world; vNormal = v.normal; vFace = v.face; vKind = v.kind; vCorner = v.corner;
-  vLayer = int(data.y & 255u);
-  vSky = float((data.y >> 8) & 63u) / 60.0;
-  vLamp = float((data.y >> 14) & 63u) / 60.0;
-  vTint = int((data.y >> 20) & 1u);
-  vOcclusion = v.occlusion / 3.0;
-  float drop = 1.0 - up;
-  vWorld.y -= drop * drop * 46.0;
-  vec4 eye = viewMatrix * vec4(vWorld, 1.0);
-  vNear = -eye.z;
+  float up = shown(v.chunk), drop = 1.0 - up;
+  vDrop = drop * drop * 46.0;
+  vAt = v.at;
+  vLook = int(data.y & 255u) | v.face << 8 | v.kind << 11 | int((data.y >> 20) & 1u) << 14;
+  ${plants ? "vCorner = v.corner;" : ""}
+  vec4 eye = viewMatrix * vec4(v.world - vec3(0.0, vDrop, 0.0), 1.0);
+  vLight = vec4(v.occlusion / 3.0, float((data.y >> 8) & 63u) / 60.0, float((data.y >> 14) & 63u) / 60.0, -eye.z);
   gl_Position = up <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * eye;
 }`;
 
 export const depthVertex = /* glsl */ `
 #define OVERLAP true
+#define PLANTS false
 precision highp float; precision highp int;
 ${UNPACK}
 void main() {
   Vertex v = unpack();
-  gl_Position = shown() <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(v.world, 1.0);
+  gl_Position = shown(v.chunk) <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(v.world, 1.0);
 }`;
 export const depthFragment = /* glsl */ `precision mediump float; void main() {}`;
 
@@ -155,61 +162,69 @@ vec3 hazy(vec3 color, float near, vec3 dir) {
 }
 `;
 
-export const blockFragment = /* glsl */ `
+export const blockFragment = (plants: boolean) => /* glsl */ `
+#define PLANTS ${plants}
 precision highp float; precision highp int; precision highp sampler2DArray;
 uniform sampler2DArray tiles;
 uniform sampler2D tint;
-uniform float time, cutout, finer;
+uniform float time, finer;
 uniform vec3 pick;
-in vec3 vAt, vWorld;
-flat in vec3 vNormal;
-flat in int vFace, vKind, vLayer, vTint;
-in vec2 vCorner;
-in float vOcclusion, vSky, vLamp, vNear;
+uniform mat4 modelMatrix;
+${HANDED("in", plants)}
 layout(location = 0) out vec4 outColor;
 ${LIGHT}
 float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 
 void main() {
+  int layer = vLook & 255, face = (vLook >> 8) & 7, kind = (vLook >> 11) & 7;
+  // Even faces look along their axis, odd ones against it; plants stand upright.
+  float way = (face & 1) == 0 ? 1.0 : -1.0;
+  vec3 normal = face < 2 ? vec3(way, 0.0, 0.0) : face < 4 || face == 6 ? vec3(0.0, way, 0.0) : vec3(0.0, 0.0, way);
+  // Worlds are moved but never turned.
+  vec3 world = vAt + modelMatrix[3].xyz - vec3(0.0, vDrop, 0.0);
+  float near = vLight.w;
   vec4 texel;
-  if (cutout > 0.5) {
-    vec2 uv = vKind == 3 ? vCorner : vec2(vCorner.x, 1.0 - vCorner.y);
-    texel = texture(tiles, vec3(uv, float(vLayer)), finer);
+  ${plants ? `
+    vec2 uv = kind == 3 ? vCorner : vec2(vCorner.x, 1.0 - vCorner.y);
+    texel = texture(tiles, vec3(uv, float(layer)), finer);
     if (texel.a < 0.42) discard;
-    if (vTint == 1) texel.rgb *= texture(tint, (vWorld.xz + 200.0) / 400.0).rgb;
-  } else if (vLayer == 255) {
-    outColor = vec4(hazy(vec3(0.004, 0.005, 0.008), vNear, vec3(0.0)), 1.0);
+    if ((vLook >> 14) == 1) texel.rgb *= texture(tint, (world.xz + 200.0) / 400.0).rgb;
+  ` : `
+  if (layer == 255) {
+    outColor = vec4(hazy(vec3(0.004, 0.005, 0.008), near, vec3(0.0)), 1.0);
     return;
   } else {
-    vec2 uv = vFace < 2 ? vec2(vAt.z, -vAt.y) : vFace < 4 ? vAt.xz : vec2(vAt.x, -vAt.y);
+    vec2 uv = face < 2 ? vec2(vAt.z, -vAt.y) : face < 4 ? vAt.xz : vec2(vAt.x, -vAt.y);
     vec2 dx = dFdx(uv), dy = dFdy(uv);
     // Turn every block's tile a different way so no pattern shows.
-    vec3 cell = floor(vWorld - vNormal * 0.5);
+    vec3 cell = floor(world - normal * 0.5);
     float turn = hash3(cell);
-    if (vKind == 6) uv += vec2(time * 0.03, time * 0.05);
+    if (kind == 6) uv += vec2(time * 0.03, time * 0.05);
     else {
       if (turn > 0.5) uv.x = -uv.x;
-      if ((vFace == 2 || vFace == 3) && fract(turn * 7.0) > 0.5) uv = uv.yx;
+      if ((face == 2 || face == 3) && fract(turn * 7.0) > 0.5) uv = uv.yx;
     }
-    texel = textureGrad(tiles, vec3(uv, float(vLayer)), dx * exp2(finer), dy * exp2(finer));
+    texel = textureGrad(tiles, vec3(uv, float(layer)), dx * exp2(finer), dy * exp2(finer));
     float grass = clamp((1.0 - texel.a) * 2.0, 0.0, 1.0);
-    if (grass > 0.0) texel.rgb *= mix(vec3(1.0), texture(tint, (vWorld.xz + 200.0) / 400.0).rgb, grass);
+    if (grass > 0.0) texel.rgb *= mix(vec3(1.0), texture(tint, (world.xz + 200.0) / 400.0).rgb, grass);
     texel.rgb *= 0.95 + 0.1 * fract(turn * 13.0);
   }
-  vec3 color = lit(texel.rgb, vWorld, vNormal, vSky, vLamp, vOcclusion, cutout);
-  if (vKind == 6) color = texel.rgb * (1.5 + 0.35 * sin(time * 0.9 + vWorld.x * 0.4 + vWorld.z * 0.3));
+  `}
+  vec3 color = lit(texel.rgb, world, normal, vLight.y, vLight.z, vLight.x, PLANTS ? 1.0 : 0.0);
+  if (kind == 6) color = texel.rgb * (1.5 + 0.35 * sin(time * 0.9 + world.x * 0.4 + world.z * 0.3));
   // The block the player points at.
-  vec3 q = vWorld - vNormal * 0.02;
-  if (cutout < 0.5 && all(equal(floor(q), pick))) {
+  vec3 q = world - normal * 0.02;
+  if (!PLANTS && all(equal(floor(q), pick))) {
     vec3 e = abs(fract(q) - 0.5);
-    float edge = vFace < 2 ? max(e.y, e.z) : vFace < 4 ? max(e.x, e.z) : max(e.x, e.y);
+    float edge = face < 2 ? max(e.y, e.z) : face < 4 ? max(e.x, e.z) : max(e.x, e.y);
     color = mix(color, vec3(0.02), step(0.46, edge) * 0.8);
   }
-  outColor = vec4(hazy(color, vNear, vec3(0.0)), 1.0);
+  outColor = vec4(hazy(color, near, vec3(0.0)), 1.0);
 }`;
 
 export const waterVertex = /* glsl */ `
 #define OVERLAP false
+#define PLANTS false
 precision highp float; precision highp int;
 ${UNPACK}
 out vec3 vWorld;
@@ -217,7 +232,7 @@ flat out vec3 vNormal;
 out float vDepth, vSky, vNear;
 void main() {
   Vertex v = unpack();
-  float up = shown();
+  float up = shown(v.chunk);
   vWorld = v.world; vNormal = v.normal;
   vDepth = float((data.y >> 21) & 31u);
   vSky = float((data.y >> 8) & 63u) / 60.0;

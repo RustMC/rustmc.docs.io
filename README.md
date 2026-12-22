@@ -35,6 +35,19 @@ with the seed 18, joins as a normal client and stores the 625 chunks it gets.
 `pipeline/pack_world.py` adds the copper sign and packs them for the browser.
 Thin plants on walls and mushrooms are left out.
 
+### How it stays smooth
+
+- The Rust mesher joins equal faces and writes the chunk's number into every
+  vertex, so all 625 chunks of a material are one buffer and one drawing command
+  (`site/src/world/pack.ts`) instead of one command each.
+- `Engine.pace` looks for the finest picture the device can draw 60 times a
+  second and keeps the answer in the browser (`detail` in its local storage).
+- A device that cannot keep up at the lowest level gets the still picture.
+- Phones and upright tablets have camera views of their own (`tall`, `across`
+  and `up` in `site/src/world/director.ts`): first the picture, then the card.
+
+TODO: walking around needs a keyboard and a mouse; phones only get the flight.
+
 ## Make the parts again
 
 ```sh
@@ -50,7 +63,8 @@ pipeline/views.sh                             # pictures to WebP
 blender -b -P "$PWD/pipeline/film.py"         # film and moving page heads in 4K, about five hours
 pipeline/film.sh film progress blog download  # frames to video; needs ffmpeg
 python3 pipeline/flight.py                    # the way through the caves
-node tools/poster.mjs http://127.0.0.1:4400/ poster.png  # first picture
+node tools/poster.mjs http://127.0.0.1:4400/ poster.png  # first picture, views/hero.webp
+node tools/poster.mjs http://127.0.0.1:4400/ tall.png 430x932  # on phones, views/hero-tall.webp
 ```
 
 To serve the site from a sub-folder, build with `SITE_BASE=/folder/`. When it is
@@ -78,6 +92,7 @@ python3 tools/links.py site/dist              # links, pictures and anchors
 node tools/access.mjs http://127.0.0.1:4400/  # needs the preview running
 node tools/sharp.mjs http://127.0.0.1:4400/ out 1    # pictures to judge sharpness, still and moving
 node tools/passes.mjs 1920x1080 URL URL       # what a picture costs, one build against another
+node tools/touch.mjs http://127.0.0.1:4400/ out 390x844 4  # a phone: smoothness and pictures
 node tools/others.mjs http://127.0.0.1:4400/  # other sites a page talks to; there should be none
 python3 tools/serve.py site/dist 4404 / 90    # a server as slow as 90 KB a second
 python3 tools/serve.py site/dist 4404 / refusing    # a server that refuses each file once
@@ -87,11 +102,6 @@ node tools/slow.mjs http://127.0.0.1:4404/ .  # what a visitor sees on it
 
 The terrain, textures, WebAssembly, pictures and film are committed, because
 making them needs a running server, Rust, Blender and a graphics card.
-
-TODO: Astro stays at 7.4.1 because later versions need Node 22.23.4 or
-newer. The two advisories fixed since then concern
-`@astrojs/node` and dynamic tag names; the site uses neither. Raise it once
-everybody who builds the site has that Node.
 
 ## Whose work is in here
 

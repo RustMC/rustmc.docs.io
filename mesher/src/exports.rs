@@ -29,6 +29,7 @@ static STATE: Mutex<State> = Mutex::new(State {
         water: Vec::new(),
         deep: Vec::new(),
         cuts: [0; 7],
+        spans: [[0; 2]; 4],
     },
     chunks: Vec::new(),
 });
@@ -103,12 +104,29 @@ pub extern "C" fn mesh_cut(index: usize) -> u32 {
     with(|s| s.meshes.cuts.get(index).copied().unwrap_or(0))
 }
 
-/// Changes one block. Returns how many chunks to mesh again; see `chunks_at`.
+/// Lowest (`end` 0) or highest (`end` 1) row of a part of the last mesh.
 #[no_mangle]
-pub extern "C" fn set_block(slot: usize, x: usize, y: usize, z: usize, block: u32) -> usize {
+pub extern "C" fn mesh_span(which: usize, end: usize) -> u32 {
     with(|s| {
+        let span = s.meshes.spans.get(which).and_then(|span| span.get(end));
+        span.copied().unwrap_or(0)
+    })
+}
+
+/// Puts `block` in the places of the input: x, y and z, two bytes each.
+/// Returns how many chunks to mesh again; see `chunks_at`.
+#[no_mangle]
+pub extern "C" fn set_blocks(slot: usize, block: u32) -> usize {
+    with(|s| {
+        let input = std::mem::take(&mut s.input);
+        let places: Vec<[u32; 3]> = input
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .map(|p| [0, 2, 4].map(|i| u16::from_le_bytes([p[i], p[i + 1]]) as u32))
+            .collect();
         s.chunks = match s.worlds.get_mut(slot) {
-            Some(Some(world)) => world.set(x, y, z, block as u8),
+            Some(Some(world)) => world.set(&places, block as u8),
             _ => Vec::new(),
         };
         s.chunks.len()
@@ -121,7 +139,7 @@ pub extern "C" fn look_from(slot: usize, x: i32, y: i32, z: i32, steps: usize) -
     with(|s| {
         s.chunks = match s.worlds.get_mut(slot) {
             Some(Some(world)) => match world.inside(x, y, z) {
-                Some(cell) => world.look_from(cell, steps),
+                Some(cell) => world.look_from(vec![cell as u32], steps),
                 None => Vec::new(),
             },
             _ => Vec::new(),

@@ -19,7 +19,7 @@ for (let round = 0; round < 9; round++)
     const t = await p.evaluate(async () => {
       const e = window.engine, gl = e.renderer.getContext(), px = new Uint8Array(4), out = {};
       for (const s of [1, 0.7]) {
-        e.scale = s; e.resize();
+        e.level = 0; e.quality.maxScale = s; e.resize();
         const list = [];
         for (let i = 0; i < 12; i++) { const a = performance.now(); e.render(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); list.push(performance.now() - a); }
         out[s] = Math.min(...list.slice(2));

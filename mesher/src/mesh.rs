@@ -3,11 +3,14 @@
 //! A vertex is two `u32`s, decoded by `site/src/world/shaders.ts`:
 //!
 //! ```text
-//! a: x 5 | z 5 | y 8 | normal 3 | occlusion 2 | corner 2 | kind 3
-//! b: layer 8 | sky 6 | lamp 6 | tint 1 | water depth 5
+//! a: x 5 | z 5 | y 8 | normal 3 | occlusion 2 | corner 2 | kind 3 | chunk z, low bits 4
+//! b: layer 8 | sky 6 | lamp 6 | tint 1 | water depth 5 | chunk x 5 | chunk z, high bit 1
 //! ```
 //!
-//! Four vertices make a quad; the page shares one index buffer for all.
+//! Four vertices make a quad; the page shares one index buffer for all. Why
+//! every vertex names its chunk: the page can then keep all chunks in one
+//! buffer and draw them with one command instead of one per chunk, which is
+//! what phones and small laptops were slowest at.
 
 use crate::{Shape, World};
 
@@ -42,6 +45,30 @@ pub struct Meshes {
     /// Where the direction groups of [`ORDER`] end, for `solid` then `deep`;
     /// the last one is where the loose leaves begin in `cutout`.
     pub cuts: [u32; 7],
+    /// Lowest and highest row of `solid`, `cutout`, `water` and `deep`.
+    pub spans: [[u32; 2]; 4],
+}
+
+impl Meshes {
+    /// Writes the chunk's number into every vertex and notes how tall it is.
+    fn finish(&mut self, chunk_x: u32, chunk_z: u32) {
+        let parts = [
+            &mut self.solid,
+            &mut self.cutout,
+            &mut self.water,
+            &mut self.deep,
+        ];
+        for (part, span) in parts.into_iter().zip(&mut self.spans) {
+            let (mut low, mut high) = (255, 0);
+            for [a, b] in part.as_chunks_mut::<2>().0 {
+                let y = *a >> 10 & 255;
+                (low, high) = (low.min(y), high.max(y));
+                *a |= (chunk_z & 15) << 28;
+                *b |= chunk_x << 26 | (chunk_z >> 4) << 31;
+            }
+            *span = [low, high];
+        }
+    }
 }
 
 /// Direction, then the two directions that span the face, ordered so that
@@ -73,6 +100,53 @@ struct Face {
     tint: bool,
     kind: u8,
     corners: [Corner; 4],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct WaterCorner {
+    look: Corner,
+    depth: u8,
+    lowered: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct WaterFace {
+    layer: u8,
+    corners: [WaterCorner; 4],
+}
+
+/// Takes the largest run of equal faces out of the mask and returns its size.
+///
+/// A face whose shading changes in one direction only, such as the foot of a
+/// wall, can still grow in the other one: the joined face looks the same.
+fn join<T: Copy + PartialEq, C: PartialEq>(
+    mask: &mut [Option<T>],
+    across: usize,
+    a: usize,
+    b: usize,
+    look: T,
+    c: [C; 4],
+) -> (usize, usize) {
+    let (mut w, mut h) = (1, 1);
+    if c[0] == c[1] && c[3] == c[2] {
+        while a + w < across && mask[b * across + a + w] == Some(look) {
+            w += 1;
+        }
+    }
+    if c[0] == c[3] && c[1] == c[2] {
+        let rows = mask.len() / across;
+        while b + h < rows
+            && mask[(b + h) * across + a..][..w]
+                .iter()
+                .all(|&f| f == Some(look))
+        {
+            h += 1;
+        }
+    }
+    for row in b..b + h {
+        mask[row * across + a..][..w].fill(None);
+    }
+    (w, h)
 }
 
 fn add(a: [i32; 3], b: [i32; 3], times: i32) -> [i32; 3] {
@@ -217,6 +291,7 @@ impl World {
             self.plants(&mut out.cutout, origin, true);
         }
         self.water(&mut out.water, origin);
+        out.finish(chunk_x as u32, chunk_z as u32);
         out
     }
 
@@ -249,20 +324,7 @@ impl World {
                         a += 1;
                         continue;
                     };
-                    let even = look.corners.iter().all(|&c| c == look.corners[0]);
-                    let (mut w, mut h) = (1, 1);
-                    if even {
-                        while a + w < nu && mask[b * nu + a + w] == Some(look) {
-                            w += 1;
-                        }
-                        while b + h < nv && (a..a + w).all(|i| mask[(b + h) * nu + i] == Some(look))
-                        {
-                            h += 1;
-                        }
-                    }
-                    for row in b..b + h {
-                        mask[row * nu + a..row * nu + a + w].fill(None);
-                    }
+                    let (w, h) = join(&mut mask, nu, a, b, look, look.corners);
                     // Places are relative to the chunk, but count from the bottom.
                     let mut at = [0, origin[1], 0];
                     at[axis(normal)] += slice + face.is_multiple_of(2) as i32;
@@ -363,64 +425,94 @@ impl World {
             .count() as u8
     }
 
+    /// Water blocks below the corner of a surface, averaged over the four columns that meet there.
+    fn depth_at(&self, x: i32, y: i32, z: i32) -> u8 {
+        let sum: u32 = [(0, 0), (1, 0), (0, 1), (1, 1)]
+            .iter()
+            .map(|(a, b)| {
+                let cx = (x - a).clamp(0, self.sx as i32 - 1);
+                let cz = (z - b).clamp(0, self.sz as i32 - 1);
+                self.water_depth(cx, y, cz) as u32
+            })
+            .sum();
+        (sum / 4) as u8
+    }
+
+    fn water_face(&self, at: [i32; 3], face: usize) -> Option<WaterFace> {
+        let cell = self.inside(at[0], at[1], at[2])?;
+        if !self.is_water(cell) {
+            return None;
+        }
+        let (normal, u, v) = FACES[face];
+        let front = add(at, normal, 1);
+        let open = match self.inside(front[0], front[1], front[2]) {
+            Some(next) => !self.is_water(next) && !self.hides(next) && self.is_seen(next),
+            None => face != 3,
+        };
+        if !open {
+            return None;
+        }
+        let covered = self
+            .inside(at[0], at[1] + 1, at[2])
+            .is_some_and(|c| self.is_water(c));
+        let looks = self.corners(at, face);
+        let base = add(at, normal, face.is_multiple_of(2) as i32);
+        Some(WaterFace {
+            layer: self.block(cell).faces[0],
+            corners: std::array::from_fn(|i| {
+                let (cu, cv) = CORNERS[i];
+                let place = add(add(base, u, cu), v, cv);
+                WaterCorner {
+                    look: looks[i],
+                    depth: match face {
+                        2 => self.depth_at(place[0], at[1], place[2]),
+                        _ => 0,
+                    },
+                    // The surface sits a little below the block's top.
+                    lowered: !covered && place[1] > at[1],
+                }
+            }),
+        })
+    }
+
+    /// The faces of the water; equal neighbours become one quad.
     fn water(&self, out: &mut Vec<u32>, origin: [i32; 3]) {
-        for y in 0..self.sy as i32 {
-            for z in 0..16 {
-                for x in 0..16 {
-                    let at = [origin[0] + x, y, origin[2] + z];
-                    let cell = self.at(at[0] as usize, y as usize, at[2] as usize);
-                    if !self.is_water(cell) {
-                        continue;
-                    }
-                    let covered = self
-                        .inside(at[0], y + 1, at[2])
-                        .is_some_and(|c| self.is_water(c));
-                    for (face, (normal, u, v)) in FACES.iter().enumerate() {
-                        let front = add(at, *normal, 1);
-                        let open = match self.inside(front[0], front[1], front[2]) {
-                            Some(next) => {
-                                !self.is_water(next) && !self.hides(next) && self.is_seen(next)
-                            }
-                            None => face != 3,
+        let size = [16, self.sy as i32, 16];
+        for (face, (normal, u, v)) in FACES.iter().enumerate() {
+            let axis = |d: &[i32; 3]| d.iter().position(|&n| n != 0).unwrap_or(0);
+            let (nu, nv) = (size[axis(u)] as usize, size[axis(v)] as usize);
+            for slice in 0..size[axis(normal)] {
+                let mut start = origin;
+                start[axis(normal)] += slice;
+                let mut mask: Vec<_> = (0..nu * nv)
+                    .map(|i| {
+                        let across = add(start, *u, (i % nu) as i32);
+                        self.water_face(add(across, *v, (i / nu) as i32), face)
+                    })
+                    .collect();
+                for i in 0..mask.len() {
+                    let Some(look) = mask[i] else { continue };
+                    let (a, b) = (i % nu, i / nu);
+                    let (w, h) = join(&mut mask, nu, a, b, look, look.corners);
+                    let mut base = [0; 3];
+                    base[axis(normal)] = slice + face.is_multiple_of(2) as i32;
+                    base = add(add(base, *u, a as i32), *v, b as i32);
+                    for (i, (cu, cv)) in CORNERS.iter().enumerate() {
+                        let corner = look.corners[i];
+                        let kind = match corner.lowered {
+                            true => Kind::WaterTop,
+                            false => Kind::Cube,
                         };
-                        if !open {
-                            continue;
-                        }
-                        let corners = self.corners(at, face);
-                        let base = add([x, y, z], *normal, face.is_multiple_of(2) as i32);
-                        for (i, (cu, cv)) in CORNERS.iter().enumerate() {
-                            let place = add(add(base, *u, *cu), *v, *cv);
-                            let depth = if face == 2 {
-                                // Average over the four columns that meet here.
-                                let (px, pz) = (origin[0] + place[0], origin[2] + place[2]);
-                                let sum: u32 = [(0, 0), (1, 0), (0, 1), (1, 1)]
-                                    .iter()
-                                    .map(|(a, b)| {
-                                        let (cx, cz) = (
-                                            (px - a).clamp(0, self.sx as i32 - 1),
-                                            (pz - b).clamp(0, self.sz as i32 - 1),
-                                        );
-                                        self.water_depth(cx, y, cz) as u32
-                                    })
-                                    .sum();
-                                (sum / 4) as u8
-                            } else {
-                                0
-                            };
-                            // The surface sits a little below the block's top.
-                            let lowered = !covered && place[1] > y;
-                            let kind = if lowered { Kind::WaterTop } else { Kind::Cube };
-                            out.extend(pack(
-                                place,
-                                face as u32,
-                                i as u32,
-                                kind as u32,
-                                corners[i],
-                                self.block(cell).faces[0],
-                                false,
-                                depth,
-                            ));
-                        }
+                        out.extend(pack(
+                            add(add(base, *u, cu * w as i32), *v, cv * h as i32),
+                            face as u32,
+                            i as u32,
+                            kind as u32,
+                            corner.look,
+                            look.layer,
+                            false,
+                            corner.depth,
+                        ));
                     }
                 }
             }
@@ -458,6 +550,38 @@ mod tests {
     }
 
     #[test]
+    fn every_vertex_names_its_chunk_and_keeps_its_place() {
+        let (sx, sz) = (32, 18 * 16);
+        let blocks = (0..sx * sz * 16).map(|i| (i < sx * sz * 4) as u8).collect();
+        let w = World::new(sx, sz, 16, blocks, &TABLE).expect("sizes match");
+        let mesh = w.mesh(1, 17, true);
+        assert_eq!(mesh.spans[3], [0, 4]);
+        for [a, b] in mesh.deep.as_chunks::<2>().0 {
+            assert_eq!(*b >> 26 & 31, 1);
+            assert_eq!(*a >> 28 | (*b >> 31) << 4, 17);
+            assert!(*a & 31 <= 16 && *a >> 5 & 31 <= 16);
+        }
+    }
+
+    #[test]
+    fn a_still_lake_is_a_few_quads() {
+        // One for the surface. Each side has two: its upper row ends a little
+        // lower than a block. Nothing below, at the bottom of the world.
+        let mesh = world(|_, y, _| if y < 4 { 2 } else { 0 }).mesh(0, 0, true);
+        assert_eq!(mesh.water.len(), (1 + 4 * 2) * 8);
+    }
+
+    #[test]
+    fn the_foot_of_a_wall_is_joined_along_the_wall() {
+        // The open floor is one quad; its row along the wall is one more, and
+        // two for the ends, where the light comes around the corner.
+        let mesh = world(|x, y, _| (y < 4 || (x == 0 && y < 8)) as u8).mesh(0, 0, true);
+        let tops = mesh.deep.as_chunks::<8>().0.iter();
+        let tops = tops.filter(|q| q[0] >> 18 & 7 == 2 && q[0] >> 10 & 255 == 4);
+        assert_eq!(tops.count(), 4);
+    }
+
+    #[test]
     fn a_closed_cave_is_dark_and_not_drawn() {
         let w = world(|x, y, z| !(x == 8 && y == 8 && z == 8) as u8);
         assert_eq!(w.light[w.at(8, 8, 8)], 0);
@@ -467,20 +591,40 @@ mod tests {
     #[test]
     fn digging_down_lets_the_light_in_and_filling_up_shuts_it_out() {
         let mut w = world(|_, y, _| (y < 10) as u8);
-        assert_eq!(w.set(8, 9, 8, 0), vec![0]);
+        assert_eq!(w.set(&[[8, 9, 8]], 0), vec![0]);
         assert_eq!(w.light[w.at(8, 9, 8)] >> 4, 15);
-        w.set(8, 9, 8, 1);
+        w.set(&[[8, 9, 8]], 1);
         assert_eq!(w.light[w.at(8, 9, 8)] >> 4, 0);
+    }
+
+    #[test]
+    fn an_explosion_ends_like_digging_block_by_block() {
+        // Hills over a cave, with a lamp in it.
+        let fill = |x: usize, y: usize, z: usize| match (x, y, z) {
+            (6, 3, 6) => 3,
+            (4..=9, 3..=5, 4..=9) => 0,
+            _ => (y < 9 + (x * z) % 3) as u8,
+        };
+        let (mut one, mut all) = (world(fill), world(fill));
+        let hole: Vec<_> = (0..125)
+            .map(|i| [6 + i % 5, 5 + i / 5 % 5, 6 + i / 25])
+            .collect();
+        for &place in &hole {
+            one.set(&[place], 0);
+        }
+        assert_eq!(all.set(&hole, 0), vec![0]);
+        assert!(one.light == all.light && one.seen == all.seen);
+        assert_eq!(one.mesh(0, 0, true).deep, all.mesh(0, 0, true).deep);
     }
 
     #[test]
     fn a_lamp_loses_one_level_per_block() {
         let mut w =
             world(|x, y, z| (x == 0 || y == 0 || z == 0 || x == 15 || y == 15 || z == 15) as u8);
-        w.set(4, 4, 4, 3);
+        w.set(&[[4, 4, 4]], 3);
         assert_eq!(w.light[w.at(5, 4, 4)] & 15, 14);
         assert_eq!(w.light[w.at(8, 4, 4)] & 15, 11);
-        w.set(4, 4, 4, 0);
+        w.set(&[[4, 4, 4]], 0);
         assert_eq!(w.light[w.at(5, 4, 4)] & 15, 0);
     }
 
@@ -488,10 +632,12 @@ mod tests {
     fn wrong_sizes_are_refused() {
         assert!(World::new(16, 16, 16, vec![0; 5], &TABLE).is_none());
         assert!(World::new(15, 16, 16, vec![0; 15 * 256], &TABLE).is_none());
+        // More chunks in a row than a vertex can name.
+        assert!(World::new(33 * 16, 16, 1, vec![0; 33 * 256], &TABLE).is_none());
     }
 
     #[test]
     fn a_change_outside_the_world_does_nothing() {
-        assert!(world(|_, _, _| 0).set(99, 3, 3, 1).is_empty());
+        assert!(world(|_, _, _| 0).set(&[[99, 3, 3]], 1).is_empty());
     }
 }

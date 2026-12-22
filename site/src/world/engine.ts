@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { fetchFile, randomFrom } from "./common";
 import table from "./blocks.json";
 import info from "./world.json";
+import { Pack, quadIndex } from "./pack";
 import type { ChunkMesh, Reply, Request } from "./worker";
 import * as glsl from "./shaders";
 
@@ -24,6 +25,21 @@ const halton = (i: number, base: number) => {
   return r;
 };
 const SHIFTS = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5]);
+
+/** Shares of the most pixels drawn and shown, from the finest to the fastest picture. */
+const LEVELS = [[1, 1], [0.82, 0.86], [0.68, 0.72], [0.56, 0.6], [0.46, 0.5]] as const;
+/** Pictures are judged in groups of this many. */
+const GROUP = 40;
+/** Milliseconds per picture: more than this is not smooth, less leaves room for more pixels. */
+const TOO_LONG = 19.5, SMOOTH = 17.4;
+/** The same for a browser that never draws 60 a second, as shares of its own pace. */
+const TOO_LONG_SHARE = 1.17, SMOOTH_SHARE = 1.05;
+/** So many turns of the browser are timed before anything is drawn. */
+const TIMED = 16;
+/** Slower than this at the lowest level, and the page is better off without the world. */
+const HOPELESS = 70;
+/** Groups of smooth pictures before a finer level is tried, and how much longer that takes after each failure. */
+const PATIENCE = 8, WARIER = 4;
 
 export interface Quality {
   /** A strong graphics card: water mirrors its surroundings. */
@@ -68,12 +84,12 @@ const NIGHT: Mood = {
   haze: colour(0.036, 0.060, 0.13),
 };
 
+/** What is known of a chunk of the big world; its faces are in the packs. */
 interface Chunk {
-  group: THREE.Group;
-  parts: (THREE.Mesh | null)[];
+  /** Words in each part: solid blocks, plants and leaves, water, caves. */
+  sizes: number[];
   cuts: number[];
-  /** Highest point of each part, to tell when its undersides can be seen. */
-  tops: number[];
+  spans: [number, number][];
 }
 
 export class Engine {
@@ -101,8 +117,13 @@ export class Engine {
   showDeep = false;
 
   private worker: Worker;
-  private chunks = new Map<string, Chunk>();
-  private index = Engine.quadIndex(70000);
+  private chunks: (Chunk | undefined)[] = Array(ACROSS * ACROSS);
+  /** Solid blocks, plants and leaves, water, caves. */
+  private packs: Pack[];
+  /** Chunk numbers, nearest first, and how far away each is. */
+  private near = Array.from({ length: ACROSS * ACROSS }, (_, i) => i);
+  private away = new Float32Array(ACROSS * ACROSS);
+  private smallParts = new Map<string, THREE.Mesh>();
   private materials: { solid: THREE.Material; cutout: THREE.Material; water: THREE.Material; depth: THREE.Material };
   /** The same, for the small worlds: always shown, with their own flat light. */
   private smallMaterials: { solid: THREE.Material; cutout: THREE.Material; water: THREE.Material };
@@ -120,27 +141,37 @@ export class Engine {
   /** What all pictures so far add up to, and the same one picture ago. */
   private sums: THREE.WebGLRenderTarget[] = [];
   private turn = 0;
+  private view = new THREE.Matrix4();
+  private frustum = new THREE.Frustum();
+  private box = new THREE.Box3();
   private fresh = true;
   private lastView = new THREE.Matrix4();
   private raysTarget: THREE.WebGLRenderTarget | null = null;
   private quad: THREE.Mesh;
-  private scale: number;
+  private scale = 1;
   private width = 0;
   private height = 0;
-  private slow = 0;
-  private fast = 0;
+  /** Place in LEVELS. */
+  private level = 0;
+  private patience = PATIENCE;
+  /** Milliseconds between two turns of the browser while it has nothing to draw. */
+  private turns: number[] = [];
+  private own = 0;
+  private group = { pictures: 0, ms: 0, smooth: 0, bad: 0 };
+  onLevel: ((level: number) => void) | null = null;
   private last = 0;
   private running = false;
   private lightMs = 0;
   private hour = 0.36;
   private hourGoal = 0.36;
 
-  constructor(canvas: HTMLCanvasElement, base: string, readonly quality: Quality) {
+  /** `level` is where the picture's detail starts, for devices that were here before. */
+  constructor(canvas: HTMLCanvasElement, base: string, readonly quality: Quality, level = 0) {
+    this.level = THREE.MathUtils.clamp(Math.round(level) || 0, 0, LEVELS.length - 1);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
     this.renderer.autoClear = false;
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
-    this.scale = Math.min(devicePixelRatio, quality.maxScale);
     this.revealTexture = new THREE.DataTexture(this.reveal, ACROSS, ACROSS, THREE.RedFormat, THREE.FloatType);
     this.revealTexture.needsUpdate = true;
     const u = (value: unknown): THREE.IUniform => ({ value });
@@ -158,17 +189,21 @@ export class Engine {
     const block = (name: string, vertexShader: string, fragmentShader: string, more: THREE.ShaderMaterialParameters = {}, own: Record<string, THREE.IUniform> = {}) =>
       new THREE.RawShaderMaterial({ name, glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms: { ...this.uniforms, ...own }, ...more });
     this.materials = {
-      solid: block("solid", glsl.blockVertex, glsl.blockFragment, {}, { cutout: u(0) }),
-      cutout: block("cutout", glsl.blockVertex, glsl.blockFragment, { side: THREE.DoubleSide }, { cutout: u(1) }),
+      solid: block("solid", glsl.blockVertex(false), glsl.blockFragment(false)),
+      cutout: block("cutout", glsl.blockVertex(true), glsl.blockFragment(true), { side: THREE.DoubleSide }),
       water: block("water", glsl.waterVertex, glsl.waterFragment, { transparent: true, depthWrite: false }),
       depth: block("depth", glsl.depthVertex, glsl.depthFragment, { colorWrite: false }),
     };
     const apart = { revealOn: u(0), plain: this.smallPlain, shadowOn: u(0), mirrors: u(0) };
     this.smallMaterials = {
-      solid: block("small", glsl.blockVertex, glsl.blockFragment, {}, { cutout: u(0), ...apart }),
-      cutout: block("small-cutout", glsl.blockVertex, glsl.blockFragment, { side: THREE.DoubleSide }, { cutout: u(1), ...apart }),
+      solid: block("small", glsl.blockVertex(false), glsl.blockFragment(false), {}, apart),
+      cutout: block("small-cutout", glsl.blockVertex(true), glsl.blockFragment(true), { side: THREE.DoubleSide }, apart),
       water: block("small-water", glsl.waterVertex, glsl.waterFragment, { transparent: true, side: THREE.DoubleSide, depthWrite: false }, apart),
     };
+    const { solid, cutout, water } = this.materials;
+    this.packs = [solid, cutout, water, solid].map((m, part) => new Pack(this.renderer, m, [0, 1, 10, 0][part], ACROSS * ACROSS));
+    this.worldGroup.position.set(-HALF, info.minY, -HALF);
+    this.worldGroup.add(...this.packs.map((p) => p.mesh));
     this.passes = {
       shrink: block("shrink", glsl.screenVertex, glsl.shrinkFragment, { depthTest: false, depthWrite: false }, { source: u(null), texel: u(new THREE.Vector2()), first: u(0) }),
       grow: block("grow", glsl.screenVertex, glsl.growFragment, { depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true }, { source: u(null), texel: u(new THREE.Vector2()) }),
@@ -209,12 +244,6 @@ export class Engine {
     this.worker.postMessage(request, move);
   }
 
-  private static quadIndex(quads: number) {
-    const list = new Uint32Array(quads * 6);
-    for (let q = 0; q < quads; q++) list.set([0, 1, 2, 2, 3, 0].map((c) => q * 4 + c), q * 6);
-    return new THREE.BufferAttribute(list, 1);
-  }
-
   private async loadTiles(base: string) {
     const response = await fetchFile(base + "world/textures.bin");
     const tiles = new THREE.DataArrayTexture(new Uint8Array(await response.arrayBuffer()), 16, 16, table.layers);
@@ -249,58 +278,44 @@ export class Engine {
   }
 
   private place(mesh: ChunkMesh) {
-    const key = `${mesh.slot}/${mesh.cx}/${mesh.cz}`;
-    let chunk = this.chunks.get(key);
-    if (!chunk) {
-      const group = new THREE.Group();
-      if (mesh.slot === 0) {
-        group.position.set(mesh.cx * 16 - HALF, info.minY, mesh.cz * 16 - HALF);
-        this.worldGroup.add(group);
-        this.loaded++;
-        this.arrived[mesh.cz * ACROSS + mesh.cx] = this.time || 0.001;
-        this.onChunks?.(this.loaded, ACROSS * ACROSS);
-      } else {
-        group.position.set(mesh.cx * 16, 0, mesh.cz * 16);
-        this.small(mesh.slot).add(group);
-      }
-      chunk = { group, parts: [null, null, null, null], cuts: mesh.cuts, tops: [0, 0, 0, 0] };
-      this.chunks.set(key, chunk);
+    if (mesh.slot) return this.placeSmall(mesh);
+    const number = mesh.cz * ACROSS + mesh.cx;
+    if (!this.chunks[number]) {
+      this.loaded++;
+      this.arrived[number] = this.time || 0.001;
+      this.onChunks?.(this.loaded, ACROSS * ACROSS);
     }
-    chunk.cuts = mesh.cuts;
-    mesh.parts.forEach((words, part) => {
-      const old = chunk.parts[part];
+    this.chunks[number] = { sizes: mesh.parts.map((p) => p.length), cuts: mesh.cuts, spans: mesh.spans };
+    mesh.parts.forEach((words, part) => this.packs[part].put(number, words));
+    this.shadowStale = true;
+  }
+
+  private placeSmall({ slot, cx, cz, parts, spans }: ChunkMesh) {
+    parts.forEach((words, part) => {
+      const key = `${slot}/${cx}/${cz}/${part}`, old = this.smallParts.get(key);
       if (old) {
-        chunk.group.remove(old);
+        old.removeFromParent();
         // Keep the index that all chunks share out of the clean-up.
         old.geometry.setIndex(null);
         old.geometry.dispose();
+        this.smallParts.delete(key);
       }
-      chunk.parts[part] = null;
       if (!words.length) return;
       const quads = words.length / QUAD_WORDS;
-      if (quads * 6 > this.index.count) this.index = Engine.quadIndex(quads);
       const geometry = new THREE.BufferGeometry();
       const data = new THREE.BufferAttribute(words, 2);
       data.gpuType = THREE.IntType;
       geometry.setAttribute("data", data);
-      geometry.setIndex(this.index);
+      geometry.setIndex(quadIndex(quads));
       geometry.setDrawRange(0, quads * 6);
-      let low = 255, high = 0;
-      for (let i = 0; i < words.length; i += 2) {
-        const y = (words[i] >> 10) & 255;
-        if (y < low) low = y;
-        if (y > high) high = y;
-      }
-      chunk.tops[part] = high;
-      geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(8, (low + high) / 2, 8), Math.hypot(12.5, (high - low) / 2 + 1));
-      const { solid, cutout, water } = mesh.slot === 0 ? this.materials : this.smallMaterials;
+      const [low, high] = spans[part];
+      geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx * 16 + 8, (low + high) / 2, cz * 16 + 8), Math.hypot(12.5, (high - low) / 2 + 1));
+      const { solid, cutout, water } = this.smallMaterials;
       const item = new THREE.Mesh(geometry, [solid, cutout, water, solid][part]);
       item.renderOrder = [0, 1, 10, 0][part];
-      item.matrixAutoUpdate = true;
-      chunk.group.add(item);
-      chunk.parts[part] = item;
+      this.small(slot).add(item);
+      this.smallParts.set(key, item);
     });
-    this.shadowStale = true;
   }
 
   /** The group that holds a small world, such as the chunk of the stages. */
@@ -333,25 +348,12 @@ export class Engine {
     camera.position.copy(sun).multiplyScalar(520).add(new THREE.Vector3(0, 40, 0));
     camera.lookAt(0, 40, 0);
     camera.updateMatrixWorld();
-    const swapped: [THREE.Mesh, THREE.Material][] = [];
-    const hidden: THREE.Object3D[] = [];
-    this.scene.children.forEach((child) => {
-      if (child !== this.worldGroup && child.visible) {
-        child.visible = false;
-        hidden.push(child);
-      }
-    });
-    this.worldGroup.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      if (o.material === this.materials.solid) {
-        swapped.push([o, o.material]);
-        o.material = this.materials.depth;
-      } else if (o.visible) {
-        o.visible = false;
-        hidden.push(o);
-      }
-    });
-    this.trim(new THREE.Vector3().copy(sun).multiplyScalar(5000));
+    const hidden = this.scene.children.filter((child) => child !== this.worldGroup && child.visible);
+    hidden.push(this.packs[1].mesh, this.packs[2].mesh);
+    hidden.forEach((o) => (o.visible = false));
+    const blocks = [this.packs[0].mesh, this.packs[3].mesh];
+    blocks.forEach((mesh) => (mesh.material = this.materials.depth));
+    this.trim(new THREE.Vector3().copy(sun).multiplyScalar(5000), camera);
     this.uniforms.shadowOn.value = 0;
     const map = this.uniforms.shadowMap.value;
     this.uniforms.shadowMap.value = null;
@@ -360,7 +362,7 @@ export class Engine {
     this.renderer.render(this.scene, camera);
     this.uniforms.shadowMap.value = map;
     this.uniforms.shadowOn.value = 1;
-    swapped.forEach(([mesh, material]) => (mesh.material = material));
+    blocks.forEach((mesh) => (mesh.material = this.materials.solid));
     hidden.forEach((o) => (o.visible = true));
     (this.uniforms.shadowMatrix.value as THREE.Matrix4).multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.shadowStale = false;
@@ -437,7 +439,9 @@ export class Engine {
     const w = this.renderer.domElement.clientWidth || innerWidth, h = this.renderer.domElement.clientHeight || innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    const shown = Math.min(devicePixelRatio, this.quality.sharp);
+    const [drawnShare, shownShare] = LEVELS[this.level];
+    const shown = Math.min(devicePixelRatio, this.quality.sharp) * shownShare;
+    this.scale = Math.min(shown, Math.min(devicePixelRatio, this.quality.maxScale) * drawnShare);
     if (this.renderer.getPixelRatio() !== shown || this.width !== w || this.height !== h || !this.sums.length) {
       this.renderer.setPixelRatio(shown);
       this.renderer.setSize(w, h, false);
@@ -450,6 +454,8 @@ export class Engine {
       this.fresh = true;
     }
     const W = Math.max(2, Math.floor(w * this.scale)), H = Math.max(2, Math.floor(h * this.scale));
+    // Phones report a new window size whenever the address bar slides away.
+    if (this.screen?.scene.width === W && this.screen.scene.height === H) return;
     if (this.screen) [this.screen.scene, this.raysTarget!, ...this.screen.glow].forEach((t) => t.dispose());
     // Half the memory of the usual 16 bits per channel, and still brighter than white.
     const small = { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type };
@@ -478,43 +484,65 @@ export class Engine {
     this.renderer.render(this.overlay, this.flat);
   }
 
-  /** Leaves out caves the camera cannot look into and faces turned away from it. */
-  private trim(eye: THREE.Vector3) {
-    for (const [key, chunk] of this.chunks) {
-      const at = chunk.group.position;
-      if (!key.startsWith("0/")) continue;
-      const deep = chunk.parts[3];
-      if (deep) {
-        const cx = (at.x + HALF) / 16, cz = (at.z + HALF) / 16;
-        const edge = cx === 0 || cz === 0 || cx === ACROSS - 1 || cz >= ACROSS - 3;
-        const near = Math.hypot(at.x + 8 - eye.x, at.z + 8 - eye.z) < 380;
-        deep.visible = this.showDeep || edge || (eye.y < 80 && near);
-      }
-      const plants = chunk.parts[1];
-      if (plants && chunk.cuts[6] !== undefined) {
-        // From far away a tree is its crown; the loose leaves cannot be told apart.
-        const words = (plants.geometry.getAttribute("data") as THREE.BufferAttribute).array.length;
-        const far = !this.quality.strong && Math.hypot(at.x + 8 - eye.x, at.z + 8 - eye.z) > 230;
-        plants.geometry.setDrawRange(0, ((far ? chunk.cuts[6] : words) / QUAD_WORDS) * 6);
-      }
-      for (const part of [0, 3]) {
-        const mesh = chunk.parts[part];
-        if (!mesh) continue;
-        const words = (mesh.geometry.getAttribute("data") as THREE.BufferAttribute).array.length;
-        const [west, , east] = chunk.cuts.slice(part, part + 3);
-        const middle = chunk.cuts[part + 1];
-        const behind = eye.z < at.z + 16 || eye.y < at.y + chunk.tops[part];
-        const from = behind || eye.x < at.x + 16 ? 0 : west;
-        const to = behind ? words : eye.x > at.x ? east : middle;
-        mesh.geometry.setDrawRange((from / QUAD_WORDS) * 6, ((to - from) / QUAD_WORDS) * 6);
+  /**
+   * Lists what this picture needs: no chunks out of view, no caves the camera
+   * cannot look into and no faces turned away from it.
+   */
+  private trim(eye: THREE.Vector3, camera: THREE.Camera) {
+    const { near, away, reveal } = this;
+    this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.view);
+    this.packs.forEach((pack) => pack.clear());
+    for (let i = 0; i < away.length; i++)
+      away[i] = Math.hypot((i % ACROSS) * 16 - HALF + 8 - eye.x, Math.floor(i / ACROSS) * 16 - HALF + 8 - eye.z);
+    // Nearest first, so that what is behind it need not be coloured.
+    near.sort((a, b) => away[a] - away[b]);
+    for (const number of near) {
+      const chunk = this.chunks[number];
+      if (!chunk || reveal[number] <= 0) continue;
+      const cx = number % ACROSS, cz = Math.floor(number / ACROSS);
+      const x = cx * 16 - HALF, z = cz * 16 - HALF;
+      // A chunk that is still rising into place stands up to 46 blocks lower.
+      const sunk = (1 - reveal[number]) ** 2 * 46;
+      for (const part of [0, 1, 3]) {
+        const words = chunk.sizes[part];
+        if (!words || !this.inView(x, z, chunk.spans[part], sunk)) continue;
+        if (part === 1) {
+          // From far away a tree is its crown; the loose leaves cannot be told apart.
+          this.packs[1].show(number, 0, !this.quality.strong && away[number] > 230 ? chunk.cuts[6] : words);
+          continue;
+        }
+        if (part === 3) {
+          const edge = cx === 0 || cz === 0 || cx === ACROSS - 1 || cz >= ACROSS - 3;
+          if (!this.showDeep && !edge && !(eye.y < 80 && away[number] < 380)) continue;
+        }
+        const behind = eye.z < z + 16 || eye.y < info.minY + chunk.spans[part][1];
+        const from = behind || eye.x < x + 16 ? 0 : chunk.cuts[part];
+        const to = behind ? words : chunk.cuts[part + (eye.x > x ? 2 : 1)];
+        this.packs[part].show(number, from, to);
       }
     }
+    // Water can be seen through, so the farthest comes first.
+    for (let i = near.length - 1; i >= 0; i--) {
+      const number = near[i], chunk = this.chunks[number];
+      if (!chunk?.sizes[2] || reveal[number] <= 0) continue;
+      const sunk = (1 - reveal[number]) ** 2 * 46;
+      if (this.inView((number % ACROSS) * 16 - HALF, Math.floor(number / ACROSS) * 16 - HALF, chunk.spans[2], sunk))
+        this.packs[2].show(number, 0, chunk.sizes[2]);
+    }
+  }
+
+  private inView(x: number, z: number, [low, high]: [number, number], sunk: number) {
+    // Plants lean a little over the border of their chunk.
+    this.box.min.set(x - 1, info.minY + low - 1 - sunk, z - 1);
+    this.box.max.set(x + 17, info.minY + high + 2, z + 17);
+    return this.frustum.intersectsBox(this.box);
   }
 
   render() {
     const u = this.uniforms;
     this.camera.updateMatrixWorld();
-    this.trim(this.camera.position);
+    this.trim(this.camera.position, this.camera);
     (u.unproject.value as THREE.Matrix4).multiplyMatrices(
       new THREE.Matrix4().extractRotation(this.camera.matrixWorld), this.camera.projectionMatrixInverse);
     if (!u.tiles.value || !u.tint.value) this.worldGroup.visible = false;
@@ -595,9 +623,24 @@ export class Engine {
     requestAnimationFrame(this.frame);
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
+    if (!this.own) return this.timeBrowser(dt * 1000);
     this.advance(dt);
     this.pace(dt);
   };
+
+  /**
+   * Learns how often this browser draws at all.
+   *
+   * Why: a phone that saves power stops at 30 pictures a second and some screens
+   * at 50. No smaller picture changes that, so it must not count as too slow.
+   */
+  private timeBrowser(ms: number) {
+    // No screen is faster than this; the very first turn can be cut short.
+    if (ms > 3) this.turns.push(ms);
+    if (this.turns.length < TIMED) return;
+    // Other work of the page makes some turns longer, so the shorter ones tell.
+    this.own = this.turns.sort((a, b) => a - b)[TIMED / 4];
+  }
 
   /** One step of time and one picture. */
   advance(dt: number) {
@@ -620,21 +663,36 @@ export class Engine {
     this.render();
   }
 
-  /** Draws fewer pixels when pictures take too long, and more again later. The
-   *  gather pass keeps the result sharp, so this aims for 36 a second. */
+  /**
+   * Finds the finest picture this device can draw 60 times a second.
+   *
+   * After a level turned out too slow, it takes ever longer until it is tried
+   * again: a picture that keeps changing its sharpness is worse than a soft one.
+   */
   private pace(dt: number) {
     if (this.loaded < ACROSS * ACROSS || document.hidden) return;
-    this.slow = dt > 0.028 ? this.slow + 1 : Math.max(0, this.slow - 2);
-    this.fast = dt < 0.0125 ? this.fast + 1 : 0;
-    const most = Math.min(devicePixelRatio, this.quality.maxScale);
-    if (this.slow > 24 && this.scale > 0.6) {
-      this.scale = Math.max(0.6, this.scale * 0.88);
-      this.slow = 0;
-      this.resize();
-    } else if (this.fast > 240 && this.scale < most) {
-      this.scale = Math.min(most, this.scale * 1.12);
-      this.fast = 0;
-      this.resize();
-    }
+    const g = this.group;
+    g.pictures++;
+    // One long pause, such as opening a menu, says nothing about the drawing.
+    g.ms += Math.min(dt * 1000, 100);
+    if (g.pictures < GROUP) return;
+    const ms = g.ms / g.pictures, last = LEVELS.length - 1;
+    g.pictures = g.ms = 0;
+    const tooLong = Math.max(TOO_LONG, this.own * TOO_LONG_SHARE);
+    g.smooth = ms < Math.max(SMOOTH, this.own * SMOOTH_SHARE) ? g.smooth + 1 : 0;
+    g.bad = ms > tooLong ? g.bad + 1 : 0;
+    if (g.bad && this.level === last) {
+      if (ms > HOPELESS && g.bad > 2) this.onFail?.("too slow on this device");
+    } else if (g.bad > 1 || ms > tooLong * 1.5) {
+      this.patience *= WARIER;
+      this.change(Math.min(last, this.level + (ms > tooLong * 2 ? 2 : 1)));
+    } else if (g.smooth >= this.patience && this.level > 0) this.change(this.level - 1);
+  }
+
+  private change(level: number) {
+    this.level = level;
+    this.group.smooth = this.group.bad = 0;
+    this.resize();
+    this.onLevel?.(level);
   }
 }
