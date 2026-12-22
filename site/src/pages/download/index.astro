@@ -1,0 +1,70 @@
+---
+// The download page: the right file first, then the others and four steps.
+import Base from "../../layouts/Base.astro";
+import Head from "../../components/Head.astro";
+import release from "../../data/release.json";
+import { LINKS, VERSION, at, day } from "../../lib/site";
+const file = (end: string) => release.files.find((f) => f.name.endsWith(end))!;
+const linux = file("linux-x86_64.tar.gz"), windows = file("windows-x86_64.zip"), egg = file("egg-rustmc.json");
+const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+const LIST = [
+  { id: "linux", name: "Linux", file: linux, run: "./rustmc-server nogui", note: "For 64-bit PCs. Tested in an empty folder with the official client and in Pterodactyl's Java 25 container.", check: `sha256sum ${linux.name}` },
+  { id: "windows", name: "Windows", file: windows, run: "rustmc-server.exe nogui", note: "For 64-bit PCs. Built and tested automatically; nobody has tried it by hand on Windows yet.", check: `certutil -hashfile ${windows.name} SHA256` },
+];
+---
+<Base title="Download" description="Download RustMC for Linux, Windows or Pterodactyl, for Minecraft Java Edition 26.3.">
+  <main id="main" data-pagefind-body>
+    <Head title={`Download RustMC ${VERSION}`} view="download" loop at="50% 40%" intro="For Minecraft Java Edition 26.3. It is early: do not use it for a world you care about." />
+    <div class="page">
+      <p>Released on {day(release.date)}. <a href={release.url}>What is new</a></p>
+      <div class="files">
+        {LIST.map((f) => (
+          <section data-os={f.id}>
+            <h2>{f.name}</h2>
+            <p>{f.note}</p>
+            <div class="keys"><a class="key main" href={f.file.url}>Download for {f.name}, {mb(f.file.size)}</a></div>
+            <details><summary>Check the file</summary><p>Run <code>{f.check}</code>. It must show:</p><p><code class="sum">{f.file.sha256}</code></p></details>
+          </section>
+        ))}
+        <section>
+          <h2>Pterodactyl</h2>
+          <p>Import the egg in the panel under Nests, then create a server as usual. Nobody has imported it into a live panel yet.</p>
+          <div class="keys"><a class="key" href={egg.url}>Download the egg</a></div>
+          <details><summary>Check the file</summary><p>Its SHA-256 sum must be:</p><p><code class="sum">{egg.sha256}</code></p></details>
+        </section>
+      </div>
+
+      <h2>Start in four steps</h2>
+      <ol class="four">
+        <li>Unpack the download into a folder of its own and run <code>./rustmc-server nogui</code>, on Windows <code>rustmc-server.exe nogui</code>.</li>
+        <li>Read the <a href={LINKS.eula}>Minecraft EULA</a>. If you agree, change <code>eula=false</code> to <code>eula=true</code> in <code>eula.txt</code>.</li>
+        <li>Run the same command again. This once it uses Java 25 to prepare blocks, items and terrain from Mojang's official server download. Later starts need neither Java nor a download.</li>
+        <li>Join <code>localhost</code> with Minecraft Java Edition 26.3.</li>
+      </ol>
+      <h3>If you cannot join</h3>
+      <p><code>online-mode=true</code> has not been tried with a real Minecraft account yet (<a href={`${LINKS.issues}/170`}>issue 170</a>). If only people you trust can reach the server, set <code>online-mode=false</code> in <code>server.properties</code>.</p>
+      <p class="more"><a href={at("docs/quick-start/")}>Quick start and settings</a> <a href={at("docs/changelog/")}>Changelog</a> <a href={LINKS.releases}>All releases</a> <a href={at("docs/contributing/")}>Build it yourself</a></p>
+    </div>
+  </main>
+</Base>
+<script>
+  // Put the visitor's own system first.
+  const windows = /Windows/.test(navigator.userAgent);
+  const mine = document.querySelector<HTMLElement>(`[data-os="${windows ? "windows" : "linux"}"]`)!;
+  mine.parentElement!.prepend(mine);
+</script>
+<style>
+  .files { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3rem; margin: 1.5rem 0 4rem; }
+  .files section { border-top: 6px solid var(--copper); padding-top: 1.4rem; }
+  .files section:last-child { border-color: var(--edge); }
+  .files p { font-size: 1rem; }
+  summary { cursor: pointer; color: var(--patina); }
+  details p { margin: .6rem 0; }
+  code { background: var(--calcite-dim); padding: .1em .35em; overflow-wrap: anywhere; }
+  .four { counter-reset: n; list-style: none; padding: 0; margin: 0 0 3rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.8rem 3rem; }
+  .four li { counter-increment: n; position: relative; padding-left: 4rem; min-height: 46px; }
+  .four li::before { content: counter(n); position: absolute; left: 0; top: .15rem; width: 46px; height: 46px; display: grid; place-items: center; background: var(--copper); color: var(--calcite-lit); font: 400 2rem/1 var(--display); }
+  :global(:root[data-sky="night"]) .four li::before { color: var(--calcite-dim); }
+  .more { display: flex; flex-wrap: wrap; gap: .5rem 1.8rem; margin-top: 2rem; }
+  @media (max-width: 900px) { .files, .four { grid-template-columns: minmax(0, 1fr); gap: 2rem; } }
+</style>

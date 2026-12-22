@@ -1,0 +1,37 @@
+{
+ "tag": "v0.3.0-mc26.3",
+ "date": "2026-12-22",
+ "url": "https://github.com/RustMC/RustMC/releases/tag/v0.3.0-mc26.3",
+ "files": [
+  {
+   "name": "egg-rustmc.json",
+   "size": 2312,
+   "url": "https://github.com/RustMC/RustMC/releases/download/v0.3.0-mc26.3/egg-rustmc.json",
+   "sha256": "7354d8e32c5c1887dd3efe3b73f385f378fd7569a15f1da78a667cc5be08c410"
+  },
+  {
+   "name": "rustmc-v0.3.0-mc26.3-linux-x86_64.tar.gz",
+   "size": 3595238,
+   "url": "https://github.com/RustMC/RustMC/releases/download/v0.3.0-mc26.3/rustmc-v0.3.0-mc26.3-linux-x86_64.tar.gz",
+   "sha256": "b75db23b4d5dc599ca05ab7f97f29b4f52b0f5f33bdfdcee5ff6f66a37135aea"
+  },
+  {
+   "name": "rustmc-v0.3.0-mc26.3-linux-x86_64.tar.gz.sha256",
+   "size": 107,
+   "url": "https://github.com/RustMC/RustMC/releases/download/v0.3.0-mc26.3/rustmc-v0.3.0-mc26.3-linux-x86_64.tar.gz.sha256",
+   "sha256": "4c391f5bf71935b836b9e8806c8089a010dadcb571f5cbd0b88df31eb81beeaf"
+  },
+  {
+   "name": "rustmc-v0.3.0-mc26.3-windows-x86_64.zip",
+   "size": 3582387,
+   "url": "https://github.com/RustMC/RustMC/releases/download/v0.3.0-mc26.3/rustmc-v0.3.0-mc26.3-windows-x86_64.zip",
+   "sha256": "d18e2277deb7fa94fd53b6f280fa205e1ab4ad0c7ee533492ff0a2af053016bf"
+  },
+  {
+   "name": "rustmc-v0.3.0-mc26.3-windows-x86_64.zip.sha256",
+   "size": 107,
+   "url": "https://github.com/RustMC/RustMC/releases/download/v0.3.0-mc26.3/rustmc-v0.3.0-mc26.3-windows-x86_64.zip.sha256",
+   "sha256": "3dc682aa322afb09b1f3286d72430211eb4fd3101629954947b3feb7d7e3bd96"
+  }
+ ]
+}

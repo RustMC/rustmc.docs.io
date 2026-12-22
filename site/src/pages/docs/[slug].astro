@@ -1,0 +1,68 @@
+---
+// One doc, with the list of docs on the left and its own headings on the right.
+import { render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import Head from "../../components/Head.astro";
+import { docGroups } from "../../lib/docs";
+import { LINKS, at } from "../../lib/site";
+export async function getStaticPaths() {
+  const groups = await docGroups();
+  const all = groups.flatMap((g) => g.docs);
+  return all.map((doc, i) => ({ params: { slug: doc.id }, props: { doc, groups, before: all[i - 1], after: all[i + 1] } }));
+}
+const { doc, groups, before, after } = Astro.props;
+const { Content, headings } = await render(doc);
+const parts = headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+<Base title={doc.data.title} description={doc.data.description}>
+  <main id="main">
+  <Head title={doc.data.title} intro={doc.data.description} view="docs" at="50% 62%" low />
+  <div class="page doc">
+    <nav class="side" aria-label="All docs">
+      {groups.map((g) => (
+        <details open={g.docs.some((d) => d.id === doc.id) || g === groups[0]}>
+          <summary>{g.name}</summary>
+          <ul>{g.docs.map((d) => <li><a href={at(`docs/${d.id}/`)} aria-current={d.id === doc.id ? "page" : undefined}>{d.data.title}</a></li>)}</ul>
+        </details>
+      ))}
+    </nav>
+    <article class="prose" data-pagefind-body>
+      <span hidden data-pagefind-meta="title">{doc.data.title}</span>
+      <Content />
+      <p class="source" data-pagefind-ignore>This page is <a href={`${LINKS.repo}/blob/main/${doc.data.source}`}>{doc.data.source}</a> in the RustMC repository.</p>
+      <nav class="turn" aria-label="Neighbouring docs" data-pagefind-ignore>
+        {before && <a class="key" href={at(`docs/${before.id}/`)} rel="prev">Back: {before.data.title}</a>}
+        {after && <a class="key" href={at(`docs/${after.id}/`)} rel="next">Next: {after.data.title}</a>}
+      </nav>
+    </article>
+    {parts.length > 2 && (
+      <nav class="side toc" aria-label="On this page">
+        <strong>On this page</strong>
+        <ul>{parts.map((h) => <li class={`d${h.depth}`}><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>
+      </nav>
+    )}
+  </div>
+  </main>
+</Base>
+<script>
+  // Marks the heading that is being read.
+  const links = [...document.querySelectorAll<HTMLAnchorElement>(".toc a")];
+  const heads = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1)))!).filter(Boolean);
+  const mark = () => {
+    let now = 0;
+    heads.forEach((h, i) => { if (h.getBoundingClientRect().top < 160) now = i; });
+    links.forEach((a, i) => a.classList.toggle("here", i === now));
+  };
+  if (heads.length) { addEventListener("scroll", mark, { passive: true }); mark(); }
+</script>
+<style>
+  .doc { display: grid; grid-template-columns: 250px minmax(0, 1fr) 210px; gap: 3.2rem; align-items: start; padding-top: 2.8rem; }
+  .toc { font-size: .92rem; }
+  .toc strong { display: block; padding: 0 .7rem .5rem; }
+  .toc .d3 a { padding-left: 1.5rem; }
+  .source { margin-top: 3rem; padding-top: 1.2rem; border-top: 6px solid var(--calcite-dim); color: var(--soft); font-size: .96rem; }
+  .turn { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .8rem; margin-top: 1.4rem; }
+  .prose > :global(:first-child), .prose > :global([hidden] + *) { margin-top: 0; }
+  @media (max-width: 1180px) { .doc { grid-template-columns: 240px minmax(0, 1fr); } .toc { display: none; } }
+  @media (max-width: 900px) { .doc { grid-template-columns: minmax(0, 1fr); } .doc > .side:first-child { order: 2; } }
+</style>

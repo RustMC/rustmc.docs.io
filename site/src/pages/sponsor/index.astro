@@ -1,0 +1,23 @@
+---
+// How to support the project with money.
+import Base from "../../layouts/Base.astro";
+import Head from "../../components/Head.astro";
+import sponsors from "../../data/sponsors.json";
+import { LINKS, at } from "../../lib/site";
+interface Tier { name: string; monthlyPriceInDollars: number; isOneTime: boolean; description: string }
+const tiers: Tier[] = sponsors.tiers, people: { login: string; url: string }[] = sponsors.sponsors;
+---
+<Base title="Sponsor" description="Support RustMC through GitHub Sponsors.">
+  <main id="main" data-pagefind-body>
+    <Head title="Sponsor RustMC" view="sponsor" at="50% 40%" intro="Sponsoring pays for development time and for the hardware that the benchmarks and long test runs use." />
+    <div class="page prose">
+      <p>RustMC is developed in the open by neonjava. Sponsoring goes through GitHub Sponsors. {tiers.length ? "Pick a tier there, or any other amount." : "There are no fixed tiers yet; you choose the amount there."}</p>
+      {tiers.length > 0 && <ul>{tiers.map((t) => <li><strong>{t.name}</strong>, ${t.monthlyPriceInDollars} {t.isOneTime ? "once" : "a month"}. {t.description}</li>)}</ul>}
+      <div class="keys"><a class="key main" href={LINKS.sponsor}>Sponsor neonjava on GitHub</a></div>
+      <h2>Sponsors</h2>
+      {people.length ? <ul>{people.map((p) => <li><a href={p.url}>{p.login}</a></li>)}</ul> : <p>No public sponsors yet. The first one goes here.</p>}
+      <h2>Other ways to help</h2>
+      <p>Time helps as much as money: <a href={at("tester/")}>test the server</a>, <a href={at("docs/contributing/")}>send a change</a>, or tell a friend who runs a server.</p>
+    </div>
+  </main>
+</Base>

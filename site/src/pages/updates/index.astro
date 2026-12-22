@@ -1,0 +1,77 @@
+---
+// Every change on the main branch: one block per commit, then the list.
+import Base from "../../layouts/Base.astro";
+import Head from "../../components/Head.astro";
+import updates from "../../data/updates.json";
+import { LINKS, day } from "../../lib/site";
+const AREAS = [["server", "Server"], ["docs", "Docs"], ["tools", "Tools"], ["checks", "Checks"], ["other", "Other"]];
+const days = [...new Set(updates.map((u) => u.d))].map((d) => ({ d, list: updates.filter((u) => u.d === d) }));
+---
+<Base title="Updates" description="Every change on RustMC's main branch, newest first.">
+  <main id="main">
+    <Head title="Updates" view="updates" at="50% 60%" intro={`All ${updates.length} changes on the main branch, newest first.`} />
+    <div class="page">
+      <h2>One block for every change</h2>
+      <div class="wall" aria-hidden="true">
+        {[...updates].reverse().map((u) => <a tabindex="-1" class={u.a} href={`${LINKS.repo}/commit/${u.h}`} title={`${day(u.d)}: ${u.s}`}></a>)}
+      </div>
+      <div class="tools">
+        <label>Search the changes<input id="find-update" type="search" autocomplete="off" /></label>
+        <div class="keys" role="group" aria-label="Show">
+          <button class="key small" type="button" data-area="" aria-pressed="true">Everything</button>
+          {AREAS.map(([id, name]) => <button class="key small" type="button" data-area={id} aria-pressed="false"><i class={id}></i>{name}</button>)}
+        </div>
+        <p id="found" role="status"></p>
+      </div>
+      {days.map(({ d, list }) => (
+        <section class="day">
+          <h3><time datetime={d}>{day(d)}</time></h3>
+          <ul>{list.map((u) => <li data-area={u.a}><i class={u.a}></i><a href={`${LINKS.repo}/commit/${u.h}`}>{u.s}</a></li>)}</ul>
+        </section>
+      ))}
+    </div>
+  </main>
+</Base>
+<script>
+  const input = document.getElementById("find-update") as HTMLInputElement, found = document.getElementById("found")!;
+  const keys = document.querySelectorAll<HTMLButtonElement>("button[data-area]");
+  const items = [...document.querySelectorAll<HTMLElement>("li[data-area]")].map((li) => ({ li, text: li.textContent!.toLowerCase() }));
+  const days = document.querySelectorAll<HTMLElement>(".day");
+  let area = "";
+  const show = () => {
+    const words = input.value.toLowerCase().trim().split(/\s+/);
+    let count = 0;
+    for (const { li, text } of items) {
+      li.hidden = !((!area || li.dataset.area === area) && words.every((w) => text.includes(w)));
+      if (!li.hidden) count++;
+    }
+    days.forEach((d) => (d.hidden = !d.querySelector("li:not([hidden])")));
+    found.textContent = count === items.length ? "" : count ? `${count} changes` : "No change matches. Try another word or show everything.";
+  };
+  input.addEventListener("input", show);
+  keys.forEach((key) => key.addEventListener("click", () => {
+    area = key.dataset.area!;
+    keys.forEach((k) => k.setAttribute("aria-pressed", String(k === key)));
+    show();
+  }));
+</script>
+<style>
+  .wall { display: flex; flex-wrap: wrap-reverse; justify-content: flex-start; margin-bottom: 3rem; }
+  .wall a { width: 26px; height: 26px; }
+  .wall a:hover { outline: 3px solid var(--ink); z-index: 1; position: relative; }
+  .wall a, i { background: var(--b); box-shadow: inset 3px 3px 0 rgb(255 255 255 / .3), inset -3px -3px 0 rgb(0 0 0 / .2); }
+  i { display: inline-block; width: 16px; height: 16px; flex: none; }
+  .server { --b: #c26a49; } .docs { --b: #4e9f86; } .tools { --b: #8d6cc0; } .checks { --b: #3c62ae; } .other { --b: #8b9094; }
+  .tools:not(a):not(i) { margin-bottom: 1.5rem; }
+  label { display: grid; gap: .4rem; font-weight: 560; max-width: 460px; }
+  input { font: 400 1.05rem var(--text); padding: .65rem .8rem; border: 3px solid var(--edge); background: var(--calcite-lit); color: var(--ink); border-radius: 0; }
+  #found { min-height: 1.6em; margin: 0; color: var(--soft); }
+  .day { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: .5rem 2rem; padding: 1.1rem 0; border-top: 6px solid var(--calcite-dim); }
+  .day h3 { margin: .15rem 0 0; font-size: 1.5rem; }
+  .day ul { list-style: none; margin: 0; padding: 0; }
+  .day li { display: flex; gap: .8rem; align-items: baseline; padding: .24rem 0; line-height: 1.45; }
+  .day li i { translate: 0 2px; }
+  .day li a { color: var(--ink); text-decoration-color: transparent; overflow-wrap: anywhere; }
+  .day li a:hover { text-decoration-color: currentColor; }
+  @media (max-width: 760px) { .day { grid-template-columns: 1fr; } .wall a { width: 16px; height: 16px; } }
+</style>

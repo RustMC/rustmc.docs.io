@@ -1,0 +1,294 @@
+---
+// Home: one descent from the sky to bedrock through a world RustMC generated.
+import Base from "../layouts/Base.astro";
+import status from "../data/status.json";
+import info from "../world/world.json";
+import table from "../world/blocks.json";
+import { HOTBAR } from "../world/hotbar";
+import { LINKS, VERSION, at } from "../lib/site";
+
+const { many, few } = status.loading;
+const doing = status.steps.filter((s) => s.state !== "done").length;
+const million = Math.round(info.blocks / 1e6);
+const STAGES = [
+  ["Terrain", "One chunk, from the seed and its position alone: stone, caves, water, biomes and the surface. It needs nothing from its neighbours, so every processor core can make one."],
+  ["Decorate", "Trees, ores and plants cross chunk borders. RustMC looks at the bare 3×3 chunks around one chunk and writes down every change in nine small lists. It changes no neighbour."],
+  ["Finish", "The chunk picks up the lists its nine neighbours wrote for it. Nothing is decorated twice, and the order in which chunks are asked for never changes the world."],
+  ["Light and send", "Sky light and block light flood through the finished 3×3 chunks. The result becomes one packet, shared by every player nearby."],
+];
+// TODO: WORKS and the line below it on the page are written by hand; check them at each release.
+const WORKS = [
+  ["The world", "The Overworld with biomes, caves, ores, trees, plants and light."],
+  ["Building", "Doors, levers and signs, fences that connect, flowing water and lava, falling sand."],
+  ["Items", "The full inventory, crafting with the recipe book, chests, barrels and furnaces."],
+  ["Survival", "Tools that wear out, hunger, experience, armor slots, falling, fire and drowning."],
+  ["Mobs", "Cows, pigs, sheep, chickens; zombies, skeletons, spiders and creepers."],
+  ["Together", "Chat, commands, and seeing each other move, sneak, hold items and wear armor."],
+  ["Your files", "Worlds and players are saved in Minecraft's own formats."],
+];
+const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stages", "Chunks"], ["works", "What works"], ["plan", "The plan"], ["start", "Start"], ["end", "Bedrock"]];
+---
+<Base bare>
+  <div class="stage" aria-hidden="true">
+    <img class="poster" src={at("views/hero.webp")} alt="" />
+    <canvas id="world"></canvas>
+  </div>
+  <p class="loading" id="loading" role="status"><span>Loading chunks</span> <b>0</b> of {info.chunks}<i></i></p>
+
+  <main id="main" data-pagefind-body>
+    <section data-scene="hero" id="hero">
+      <div class="slab">
+        <h1>A Minecraft server written in Rust</h1>
+        <p>Join with the normal Java 26.3 client, explore, build with friends, and find everything where you left it after a restart.</p>
+        <div class="keys">
+          <a class="key main" href={at("download/")}>Download {VERSION}</a>
+          <button class="key" type="button" data-explore hidden>Walk around in this world</button>
+        </div>
+        <p class="small">It is early: do not use it for a world you care about.</p>
+      </div>
+    </section>
+
+    <section data-scene="world" id="world-made">
+      <div class="slab left">
+        <h2>RustMC made this world</h2>
+        <p>These {million} million blocks came out of RustMC {info.version}, from the seed {info.seed}, over a normal client connection. We only put up the sign and let the crabs in.</p>
+        <p>Compared with worlds of the official server, about 98% of the blocks are the same. <a href={at("docs/parity/")}>How that is measured</a></p>
+        <label class="sun">Move the sun<input type="range" id="hour" min="0.05" max="1" step="0.01" value="0.36" /></label>
+        <div class="keys">
+          <button class="key" type="button" data-film>Watch the film</button>
+          <button class="key" type="button" data-flight hidden>Fly through the caves</button>
+        </div>
+        <p class="small" id="meshed">Rust draws this page too: a small Rust program in your browser lights the world and finds the faces to show.</p>
+      </div>
+    </section>
+
+    <section data-scene="race" id="race">
+      <div class="race">
+        <h2 class="slab">Loading a whole view</h2>
+        <div class="lanes">
+          <div class="slab lane"><h3>RustMC</h3><output id="ours">{many.rustmc["Full view"]}</output><p><span data-cell="rustmc-mem">{many.rustmc["Peak memory"]}</span> of memory, <span data-cell="rustmc-cpu">{many.rustmc["CPU time"]}</span> of processor time</p></div>
+          <div class="slab lane"><h3>Official server</h3><output id="theirs">{many.official["Full view"]}</output><p><span data-cell="official-mem">{many.official["Peak memory"]}</span> of memory, <span data-cell="official-cpu">{many.official["CPU time"]}</span> of processor time</p></div>
+        </div>
+        <div class="slab note">
+          <div class="keys">
+            <button class="key small" type="button" id="again" hidden>Load it again</button>
+            <button class="key small" type="button" data-threads="many" aria-pressed="true">18 threads</button>
+            <button class="key small" type="button" data-threads="few" aria-pressed="false">4 threads</button>
+          </div>
+          <p>Both halves load at the measured speed: a player joins a new world at view distance 12, on the same laptop with 4 GB of memory. The official server does more. It also makes structures and runs mobs and redstone; without structures and mobs with 18 threads it took 7.2 s instead of {many.official["Full view"]}. <a href={at("docs/benchmarks/")}>Method and limits</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section data-scene="stages" id="stages">
+      <div class="slab right follow">
+        <h2>How a chunk is made</h2>
+        <ol class="steps">{STAGES.map(([name, text], i) => <li class={i === 0 ? "now" : ""}><h3>{name}</h3><p>{text}</p></li>)}</ol>
+      </div>
+    </section>
+
+    <section data-scene="works" id="works">
+      <div class="slab left">
+        <h2>What works today</h2>
+        <dl>{WORKS.map(([name, text]) => <div><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
+        <p>Not there yet: redstone, enchanting, brewing, villages, weather, the Nether and the End. Bedrock Edition cannot join. <a href={at("progress/")}>The full list</a></p>
+      </div>
+    </section>
+
+    <section data-scene="plan" id="plan">
+      <div class="slab right">
+        <h2>Eight steps, {doing} to go</h2>
+        <ol class="plan">{status.steps.map((s) => (
+          <li class={s.state}><strong>{s.name}</strong><span>{s.note}</span></li>
+        ))}</ol>
+        <p class="small">From the project's own status page, as of {status.updated}.</p>
+      </div>
+    </section>
+
+    <section data-scene="start" id="start">
+      <div class="slab left">
+        <h2>Start your server</h2>
+        <ol class="how">
+          <li><a href={at("download/")}>Download</a> it for Linux or Windows and unpack it into a folder of its own.</li>
+          <li>Run it there:<pre><code>./rustmc-server nogui</code><button type="button" class="key small" data-copy="./rustmc-server nogui">Copy</button></pre></li>
+          <li>Read the <a href={LINKS.eula}>Minecraft EULA</a>. If you agree, change <code>eula=false</code> to <code>eula=true</code> in <code>eula.txt</code>.</li>
+          <li>Run it again and join <code>localhost</code> with Minecraft 26.3.</li>
+        </ol>
+        <p>The very first start needs Java 25 to prepare blocks and items from Mojang's own download. RustMC contains none of Mojang's files.</p>
+        <div class="keys"><a class="key main" href={at("download/")}>Download {VERSION}</a><a class="key" href={at("docs/quick-start/")}>Quick start</a></div>
+      </div>
+    </section>
+
+    <section data-scene="end" id="end">
+      <footer class="slab wide">
+        <div>
+          <h2>That is bedrock</h2>
+          <p>There is nothing further down. If you want to dig on, dig into the code: bug reports, testing, docs and pull requests are all welcome.</p>
+          <div class="keys"><a class="key main" href={at("docs/contributing/")}>Contribute</a><a class="key" href={LINKS.discord}>Join the Discord</a><a class="key" href="#hero">Back to the surface</a></div>
+        </div>
+        <ul>
+          <li><a href={at("docs/")}>Docs</a></li><li><a href={at("progress/")}>Progress</a></li><li><a href={at("blog/")}>Blog</a></li><li><a href={at("updates/")}>Updates</a></li>
+          <li><a href={at("tester/")}>Become a tester</a></li><li><a href={at("sponsor/")}>Sponsor</a></li><li><a href={LINKS.repo}>GitHub</a></li><li><a href={LINKS.site}>This site's code</a></li>
+        </ul>
+        <p class="small">Open source under Apache 2.0. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+      </footer>
+    </section>
+  </main>
+
+  <nav class="depth" aria-label="Sections, by depth">
+    <ul>{LAYERS.map(([scene, name]) => <li data-for={scene}><a href={`#${{ world: "world-made" }[scene as "world"] ?? scene}`}><span>{name}</span></a></li>)}</ul>
+    <output id="height" aria-hidden="true">Y 172</output>
+  </nav>
+
+  <div class="hud" id="hud" hidden>
+    <i class="cross"></i>
+    <p class="where" id="where"></p>
+    <p class="help slab"><b>W A S D</b> walk, <b>Space</b> jump, twice to fly, <b>left click</b> dig, <b>right click</b> place, <b>1 to 9</b> choose, <b>T</b> throw TNT, <b>Esc</b> leave</p>
+    <ol class="hotbar">{HOTBAR.map((name, i) => {
+      const [top, side] = table.blocks.find((b) => b.name === name)!.faces;
+      return <li class={i === 0 ? "now" : ""} title={name.replaceAll("_", " ")}><i style={`--top:${top};--side:${side}`}></i></li>;
+    })}</ol>
+  </div>
+  <div class="ride" id="ride" hidden>
+    <p>These caves are as RustMC made them. Nobody dug them.</p>
+    <output>Y 100</output>
+    <button class="key small" type="button">Stop flying</button>
+    <span aria-hidden="true"><i></i></span>
+  </div>
+
+  <dialog class="film" id="film" aria-label="The film">
+    <video controls playsinline preload="none" poster={at("views/sponsor.webp")}>
+      <source src={at("film/film.webm")} type="video/webm; codecs=av01.0.08M.08" />
+      <source src={at("film/film.mp4")} type="video/mp4" />
+    </video>
+    <p>Rendered in Blender, from the same blocks as this page. <button class="key small" type="button">Close</button></p>
+  </dialog>
+</Base>
+
+<script>
+  import { runHome } from "../world/home";
+  runHome();
+</script>
+
+<style is:global>
+  body:has(.stage) { background: #a9cdf0; }
+  .stage, .stage canvas, .stage .poster { position: fixed; inset: 0; width: 100%; height: 100%; }
+  .stage { z-index: -1; }
+  .stage .poster { object-fit: cover; }
+  .stage canvas { opacity: 0; transition: opacity .7s; }
+  .live .stage canvas { opacity: 1; }
+  main > section { min-height: 100vh; padding: 7rem max(28px, calc((100vw - 1240px) / 2)) 4rem; display: flex; align-items: center; }
+  main > section > .slab { width: min(520px, 100%); }
+  main .right { margin-left: auto; margin-right: 44px; }
+  main .small { font-size: .95rem; color: var(--soft); }
+  #hero { align-items: end; padding-bottom: 2rem; }
+  #hero .slab { width: min(690px, 100%); padding: 1.5rem 1.9rem 1.7rem; }
+  #hero h1 { font-size: clamp(2.9rem, 5.2vw, 4.4rem); }
+  #hero .keys { margin: 1rem 0 .8rem; }
+  #hero h1 { margin-bottom: .3em; }
+  #world-made, #works, #plan, #start { min-height: 150vh; }
+  .sun { display: grid; gap: .35rem; font-weight: 560; margin: 1.2rem 0; }
+  .sun input { width: 100%; height: 34px; appearance: none; background: linear-gradient(90deg, #f7cf8d, #9cc9f1 18%, #9cc9f1 50%, #e8a07a 68%, #26304c 88%); cursor: pointer; margin: 0; }
+  .sun input::-webkit-slider-thumb { appearance: none; width: 34px; height: 34px; background: var(--lamp); box-shadow: inset 0 0 0 4px #fff4cf, inset 0 -8px 0 #e09b1f; }
+  .sun input::-moz-range-thumb { width: 34px; height: 34px; border: 0; border-radius: 0; background: var(--lamp); box-shadow: inset 0 0 0 4px #fff4cf, inset 0 -8px 0 #e09b1f; }
+
+  main > section#race { min-height: 210vh; align-items: start; }
+  .race { position: sticky; top: 6rem; width: 100%; height: calc(100vh - 7rem); display: flex; flex-direction: column; }
+  .race > h2 { align-self: center; margin: 0 0 .9rem; padding: .85rem 1.6rem 1.1rem; font-size: clamp(2rem, 3.6vw, 3rem); }
+  .lanes { display: flex; justify-content: space-between; gap: 1rem; margin-right: 44px; }
+  .lane { width: min(300px, 46%); padding: 1.2rem 1.4rem 1.5rem; }
+  .lane h3 { margin: 0; }
+  .lane output { display: block; font: 400 clamp(3.2rem, 7vw, 5.6rem)/.9 var(--display); font-variant-numeric: tabular-nums; color: var(--soft); }
+  .lane.done output { color: var(--copper); }
+  .lane p { font-size: .95rem; line-height: 1.4; }
+  .note { margin: auto auto 0; width: min(760px, 100%); padding: 1.1rem 1.5rem 1.4rem; }
+  .note .keys { margin: 0 0 .7rem; }
+  .note p { font-size: .95rem; line-height: 1.5; max-width: none; }
+
+  main > section#stages { min-height: 420vh; align-items: start; }
+  main .follow { position: sticky; top: 7rem; }
+  .steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
+  .steps li { counter-increment: step; padding: .7rem 0 .7rem 3.4rem; position: relative; }
+  .steps li::before { content: counter(step); position: absolute; left: 0; top: .5rem; width: 38px; height: 38px; display: grid; place-items: center; font: 400 1.7rem/1 var(--display); background: var(--calcite-dim); color: var(--soft); }
+  .steps h3 { margin: .15rem 0 0; color: var(--soft); }
+  .steps p { margin: .45rem 0 0; font-size: 1rem; line-height: 1.5; }
+  .js .steps li:not(.now) p { display: none; }
+  .steps .now::before { background: var(--copper); color: var(--calcite-lit); }
+  .steps .now h3 { color: var(--ink); }
+
+  main > section#works > .slab, main > section#plan > .slab { width: min(570px, 100%); padding-block: 1.6rem 1.7rem; font-size: 1rem; line-height: 1.45; }
+  dl { margin: 0 0 1rem; }
+  dl div { display: grid; grid-template-columns: 6.6rem 1fr; gap: 1rem; padding: .42rem 0; border-top: 2px solid var(--calcite-dim); }
+  dt { font-weight: 650; }
+  dd { margin: 0; }
+  .plan { list-style: none; margin: 0 0 1rem; padding: 0; }
+  .plan li { position: relative; padding: .34rem 0 .34rem 2.7rem; line-height: 1.35; }
+  .plan li::before { content: ""; position: absolute; left: 0; top: .52rem; width: 26px; height: 26px; }
+  .plan .done::before { background: #4e9f86; box-shadow: inset 4px 4px 0 #7fcab4, inset -4px -4px 0 #337362; }
+  .plan .doing::before { background: linear-gradient(#4e9f86 0 42%, #c76d4c 42%); box-shadow: inset 4px 4px 0 rgb(255 255 255 / .28), inset -4px -4px 0 rgb(0 0 0 / .22); }
+  .plan .planned::before { box-shadow: inset 0 0 0 3px var(--empty); }
+  .plan strong { display: block; }
+  .plan span { color: var(--soft); font-size: .96rem; }
+  .how { margin: 0 0 1.2rem; padding-left: 1.3rem; }
+  .how li { margin-block: .6rem; padding-left: .3rem; }
+  .how pre { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: .6rem 0; padding: .6rem .7rem .6rem 1rem; background: var(--ink); color: #eceee7; overflow-x: auto; }
+  :root[data-sky="night"] .how pre { background: #151a25; }
+  main > section#end { min-height: 130vh; align-items: end; padding-bottom: 28px; }
+  #end .wide { width: 100%; margin-right: 0; display: grid; grid-template-columns: 1.5fr 1fr; gap: 1rem 4rem; }
+  #end ul { list-style: none; margin: 0; padding: 0; columns: 2; }
+  #end li a { display: inline-block; padding: .35rem 0; }
+  #end .wide > p { grid-column: 1 / -1; }
+
+  .depth { position: fixed; z-index: 20; right: 14px; top: 50%; translate: 0 -46%; height: min(62vh, 560px); width: 16px; background: linear-gradient(#a9cdf0 0 14%, #74ad45 14% 17%, #865f43 17% 24%, #85888a 24% 58%, #4f5258 58% 93%, #26272a 93%); box-shadow: 0 0 0 3px var(--calcite); }
+  .depth ul { list-style: none; margin: 0; padding: 0; height: 100%; display: flex; flex-direction: column; justify-content: space-between; }
+  .depth a { display: block; position: relative; width: 16px; height: 34px; }
+  .depth a::before { content: ""; position: absolute; left: 3px; top: 12px; width: 10px; height: 10px; background: var(--calcite-lit); }
+  .depth .now a::before { left: -5px; top: 4px; width: 26px; height: 26px; background: var(--copper); box-shadow: inset 0 0 0 4px var(--calcite-lit); }
+  .depth span { position: absolute; right: 30px; top: 1px; padding: .15rem .6rem .25rem; background: var(--calcite); color: var(--ink); white-space: nowrap; font-weight: 560; opacity: 0; pointer-events: none; }
+  .depth a:hover span, .depth a:focus-visible span { opacity: 1; }
+  .depth output { position: absolute; right: -4px; top: calc(100% + 12px); font: 400 1.35rem/1 var(--display); background: var(--calcite); padding: .2rem .45rem; white-space: nowrap; }
+  .loading { position: fixed; z-index: 25; right: 48px; bottom: 28px; margin: 0; background: var(--calcite); padding: .5rem .9rem .8rem; font-weight: 500; transition: opacity .5s; }
+  .loading b { display: inline-block; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+  .loading i { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%; background: var(--patina); transform-origin: left; transform: scaleX(var(--part, 0)); }
+  .loading.over, html:not(.js) .loading { opacity: 0; pointer-events: none; }
+
+  .hud { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+  .cross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; translate: -50% -50%; background: linear-gradient(#fff, #fff) center/2px 100% no-repeat, linear-gradient(#fff, #fff) center/100% 2px no-repeat; mix-blend-mode: difference; }
+  .where { position: absolute; left: 16px; top: 14px; margin: 0; padding: .5rem .8rem; background: var(--calcite); font: 400 1.35rem/1.25 var(--display); white-space: pre; }
+  .help { position: absolute; right: 16px; top: 14px; width: 330px; padding: .9rem 1.1rem 1.1rem; font-size: .92rem; line-height: 1.55; }
+  .hotbar { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; margin: 0; padding: 4px; display: flex; list-style: none; background: #22262b; }
+  .hotbar li { width: 54px; height: 54px; display: grid; place-items: center; background: #8b9094; box-shadow: inset 3px 3px 0 #5b6064, inset -3px -3px 0 #c9cdd0; border: 2px solid #22262b; }
+  .hotbar .now { border-color: #fff; outline: 3px solid #fff; z-index: 1; }
+  .hotbar i { width: 34px; height: 34px; image-rendering: pixelated; background: var(--tiles) 0 calc(var(--side) * -34px) / 34px auto; }
+  .ride { position: fixed; z-index: 40; left: 50%; bottom: 26px; translate: -50% 0; width: min(760px, calc(100% - 28px)); display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: .4rem 1.2rem; padding: .8rem 1.1rem 1.4rem; background: var(--calcite); }
+  .ride p { margin: 0; font-size: .97rem; line-height: 1.35; }
+  .ride output { font: 400 1.6rem/1 var(--display); min-width: 4.2ch; text-align: right; }
+  .ride span { position: absolute; inset: auto 0 0; height: 8px; background: var(--edge); }
+  .ride i { display: block; height: 100%; background: var(--copper); transform-origin: left; transform: scaleX(0); }
+  .film { border: 0; padding: 0; background: var(--calcite); color: var(--ink); width: min(1280px, calc(100vw - 28px), calc((100vh - 130px) * 16 / 9)); max-width: none; }
+  .film::backdrop { background: rgb(20 26 36 / .72); }
+  .film video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #14202c; }
+  .film p { display: flex; justify-content: space-between; align-items: center; gap: 1rem; max-width: none; margin: 0; padding: .8rem 1rem; }
+  .exploring main, .exploring .bar, .exploring .depth, .exploring .loading { visibility: hidden; }
+  .exploring { overflow: hidden; }
+
+  /* Without the 3D world the sections stand on the still picture. */
+  .still .depth output, .still .sun, .still #again { display: none; }
+  @media (max-width: 800px) {
+    main > section { padding: 6rem 14px 2rem; align-items: end; }
+    main > section > .slab, main .right { margin: 0; width: 100%; }
+    .slab { padding: 1.4rem 1.25rem 1.6rem; }
+    .depth, .loading i { display: none; }
+    .loading { right: 14px; bottom: 14px; }
+    #hero { padding-bottom: 14px; }
+    main .follow { top: auto; bottom: 14px; margin-top: 60vh; }
+    main > section#stages { align-items: end; }
+    .lanes { margin: 0; }
+    .lane { padding: .9rem 1rem 1.1rem; }
+    .lane p { font-size: .85rem; }
+    .race { top: 5.5rem; height: calc(100svh - 6.5rem); }
+    dl div { grid-template-columns: 1fr; gap: 0; }
+    #end .wide { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+</style>

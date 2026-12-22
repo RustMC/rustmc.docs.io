@@ -1,0 +1,20 @@
+---
+// Shown for an address that does not exist.
+import Base from "../layouts/Base.astro";
+import Head from "../components/Head.astro";
+import { at } from "../lib/site";
+---
+<Base title="Page not found" description="There is no page at this address.">
+  <main id="main">
+    <Head title="This chunk is empty" view="updates" at="50% 60%" intro="There is no page at this address. It may have moved, or the link has a typo.">
+      <div class="keys"><a class="key main" href={at()}>Go to the start page</a><a class="key" href={at("docs/")}>Look in the docs</a></div>
+    </Head>
+  </main>
+  <script is:inline define:vars={{ home: at() }}>
+    // Addresses of the earlier site: one page per change, and numbered lists.
+    const path = location.pathname.slice(home.length);
+    const change = /^updates\/([0-9a-f]{7,40})\/?$/.exec(path);
+    if (change) location.replace("https://github.com/RustMC/RustMC/commit/" + change[1]);
+    else if (/^(updates|blog)\/page\//.test(path)) location.replace(home + path.split("/")[0] + "/");
+  </script>
+</Base>

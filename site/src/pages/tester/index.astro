@@ -1,0 +1,31 @@
+---
+// How to test RustMC and get the Tester role.
+import Base from "../../layouts/Base.astro";
+import Head from "../../components/Head.astro";
+import { LINKS, at } from "../../lib/site";
+---
+<Base title="Become a tester" description="Help test RustMC and get the Tester role on Discord.">
+  <main id="main" data-pagefind-body>
+    <Head title="Become a tester" view="tester" at="50% 40%" intro="RustMC is still early, and the fastest way to make it better is people playing on it and telling us what breaks." />
+    <div class="page prose">
+      <h2>How to get the Tester role</h2>
+      <ol>
+        <li>Start a RustMC server with the <a href={at("docs/quick-start/")}>quick start</a> and join it with the normal Java 26.3 client.</li>
+        <li>Play normally. Look for crashes, lag, and anything that works differently from an official server: blocks, crafting, mobs, water, chests, commands.</li>
+        <li>Open a bug report on GitHub with the steps to reproduce it, your RustMC version and the server log.</li>
+        <li>Post the link to your issue in our Discord and ask for the Tester role.</li>
+      </ol>
+      <p>When a maintainer confirms the issue is valid, you get the Tester role on Discord.</p>
+      <div class="keys"><a class="key main" href={`${LINKS.issues}/new?template=bug.yml`}>Report a bug</a><a class="key" href={LINKS.discord}>Join the Discord</a></div>
+      <h2>What counts as a valid issue</h2>
+      <ul>
+        <li>It is a real problem in RustMC: a crash, an error, or a difference from the official 26.3 server.</li>
+        <li>Someone else can reproduce it from your steps.</li>
+        <li>It is not reported yet. <a href={LINKS.issues}>Search the open issues</a> first.</li>
+        <li>It is about vanilla behaviour. Requests for plugins, mods or other new features are not bugs.</li>
+      </ul>
+      <h2>Before you post a log</h2>
+      <p>Remove IP addresses and other private details. Do not put security problems in a public issue; report them privately as the <a href={at("docs/security/")}>security policy</a> describes.</p>
+    </div>
+  </main>
+</Base>

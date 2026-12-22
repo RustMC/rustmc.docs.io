@@ -1,0 +1,30 @@
+---
+// Every doc, grouped by what someone wants to do.
+import Base from "../../layouts/Base.astro";
+import Head from "../../components/Head.astro";
+import { docGroups } from "../../lib/docs";
+import { at } from "../../lib/site";
+const groups = await docGroups();
+---
+<Base title="Docs" description="How to run RustMC, how it is built, and how close it is to the official server.">
+  <main id="main">
+    <Head title="Docs" view="docs" at="50% 40%" intro="How to run RustMC, how it is built, and how close it is to the official server." />
+    <div class="page">
+      {groups.map(({ name, docs }) => (
+        <section class="group">
+          <h2>{name}</h2>
+          <ul>{docs.map((d) => <li><a href={at(`docs/${d.id}/`)}>{d.data.title}</a><p>{d.data.description}</p></li>)}</ul>
+        </section>
+      ))}
+    </div>
+  </main>
+</Base>
+<style>
+  .group { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 1rem 4rem; padding: 2.2rem 0; border-top: 6px solid var(--calcite-dim); }
+  .group:first-child { border: 0; padding-top: 0; }
+  .group h2 { font-size: 2.2rem; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.4rem 2.5rem; }
+  li a { font-weight: 600; font-size: 1.12rem; }
+  li p { margin: .2rem 0 0; color: var(--soft); font-size: .98rem; line-height: 1.5; }
+  @media (max-width: 800px) { .group { grid-template-columns: 1fr; } ul { grid-template-columns: 1fr; } }
+</style>

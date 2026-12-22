@@ -1,71 +1,89 @@
-# rustmc.docs.io
+# RustMC website
 
 The website of [RustMC](https://github.com/RustMC/RustMC), published at
 <https://rustmc.github.io/rustmc.docs.io/>.
 
-Every reference page about RustMC is generated from the RustMC repository at
-build time: the documentation pages, the plan steps and Progress page (from
-`docs/STAGE.md`), the loading comparison (from `docs/BENCHMARKS.md`) and the
-Updates page (one entry per commit on `main`). The Sponsor page reads
-`data/sponsors.json`, written by `scripts/fetch_sponsors.py` from the GitHub
-Sponsors listing; the build refreshes it when the repository has a
-`SPONSORS_TOKEN` secret (a read-only personal token), because the workflow's
-own token cannot read a user's Sponsors listing. The project text kept here is
-the short introduction in `content/_index.md` and the blog posts in
-`content/blog/`.
+It is a scroll through a real world that RustMC generated, from the sky down to
+bedrock, plus docs, blog, progress, updates and downloads. Visitors can walk
+around in that world, fly through its caves and watch a short film of it.
 
-## Design
-
-The home page is a slice through a Minecraft world: sky, grass, dirt, stone,
-deepslate and bedrock. The landscape at the top grows from the seed a visitor
-types, the eight plan steps sit in the slots of a hotbar, and the light
-and dark themes are day and night.
-
-None of it uses Mojang's textures or fonts. The ground tiles are drawn by
-`scripts/make_tiles.py`, the landscape by `static/js/world.js`, and the fonts
-are [Jersey 15](https://github.com/scfried/soft-type-jersey) and
-[Atkinson Hyperlegible](https://github.com/googlefonts/atkinson-hyperlegible-next)
-under the SIL Open Font License (texts in `static/fonts/`). The pictures in
-`static/views/` are screenshots of the official client connected to RustMC.
-
-## Why Zola
-
-The site is built with [Zola](https://www.getzola.org/), a static site
-generator distributed as one self-contained binary. It needs no language
-runtime or package installation, which keeps the hourly build fast and its
-supply chain small (the workflow downloads one pinned release and checks its
-SHA-256); it renders Markdown, so the RustMC docs are used as written; and its
-templates need no JavaScript: the pages work without it, and the small
-scripts only add the landscape, the day and night switch, filters, search and
-copy buttons. Like RustMC itself, it is
-written in Rust.
-
-## Build locally
+## Run it
 
 ```sh
 git clone https://github.com/RustMC/RustMC.git upstream
-python3 scripts/fetch_sponsors.py        # needs the GitHub CLI; optional
-python3 scripts/build_content.py upstream
-zola build
-python3 scripts/check_site.py public static/css/site.css
+node pipeline/content.mjs upstream HEAD       # docs, progress, updates, numbers
+cd site
+npm ci           # once
+npm run build    # writes dist/ and the search index
+npm run preview  # http://127.0.0.1:4400
 ```
 
-`zola serve` previews the site at <http://127.0.0.1:1111>.
+`npm run dev` is for working on it. Search only works in the built site.
 
-## Layout
+## How it fits together
 
-| Path | Purpose |
+| Folder | What it is |
 | --- | --- |
-| `scripts/build_content.py` | Generates the docs pages, status and updates from a RustMC checkout |
-| `scripts/fetch_sponsors.py` | Refreshes `data/sponsors.json` from GitHub Sponsors |
-| `scripts/check_site.py` | Contrast, colour-token and page-structure checks |
-| `scripts/make_tiles.py` | Draws the ground textures in `static/tiles/` |
-| `content/blog/` | Blog posts (`YYYY-MM-DD-slug.md`) and the Atom feed |
-| `templates/` | Page templates |
-| `static/css/site.css` | All styles; every colour is a token there, for day and night |
-| `static/js/world.js` | The landscape on the home page |
-| `static/js/theme.js`, `static/js/site.js` | Day and night switch; docs filter, search over every commit, copy buttons (all optional) |
-| `static/icons/` | The site's own 8x8 pixel icons |
-| `.github/workflows/site.yml` | Builds and checks every change; deploys `main` on push and hourly |
+| `site/` | The website: [Astro](https://astro.build), [three.js](https://threejs.org), [Pagefind](https://pagefind.app) for search |
+| `site/src/world/` | The 3D world: engine, shaders, camera path, loading race, chunk stages, crabs and animals, walking around, the cave flight, sound |
+| `mesher/` | A small Rust program, compiled to WebAssembly, that lights the blocks and finds the faces to draw |
+| `pipeline/` | Scripts that make what the site shows: terrain, textures, the crab, the rendered pictures and film, docs and numbers |
+| `tools/` | Scripts that look at the site in a browser and take pictures |
 
-The site is not affiliated with Mojang or Microsoft.
+The terrain is not drawn by hand. `pipeline/capture.py` starts RustMC 0.3.0
+with the seed 18, joins as a normal client and stores the 625 chunks it gets.
+`pipeline/pack_world.py` adds the copper sign and packs them for the browser.
+Thin plants on walls and mushrooms are left out.
+
+## Make the parts again
+
+```sh
+node pipeline/release.mjs                     # newest release, for Download
+python3 pipeline/sponsors.py                  # sponsors; needs the GitHub CLI
+python3 pipeline/textures.py                  # block textures
+pipeline/build_mesher.sh                      # tests and builds the WebAssembly
+blender -b -P "$PWD/pipeline/crab.py"         # the crab
+blender -b -P "$PWD/pipeline/render.py"       # page pictures (add -- --fast for drafts)
+blender -b -P "$PWD/pipeline/render.py" -- --depth docs updates tester sponsor
+pipeline/views.sh                             # pictures to WebP
+blender -b -P "$PWD/pipeline/film.py"         # film and moving page heads, about an hour
+pipeline/film.sh film progress blog download  # frames to video; needs ffmpeg
+python3 pipeline/flight.py                    # the way through the caves
+node tools/poster.mjs http://127.0.0.1:4400/#debug poster.png  # first picture
+```
+
+To serve the site from a sub-folder, build with `SITE_BASE=/folder/`.
+
+The terrain scripts need `RUSTMC_DATA`: a folder with the reports of the official
+data generator in `vanilla-data/reports/` and the registry files a RustMC
+server is started with. None of those files belong in this repository.
+
+## Checks and publishing
+
+`.github/workflows/site.yml` builds every change and checks types, links and
+accessibility (axe-core), and the Rust mesher with its tests. Pushes to `main`
+are published to GitHub Pages. An hourly run does the same with the newest docs,
+changes, release and sponsors, so none of those are typed in here. Blog posts
+are the files in `site/src/content/blog/`.
+
+```sh
+python3 tools/links.py site/dist              # links, pictures and anchors
+node tools/access.mjs http://127.0.0.1:4400/  # needs the preview running
+```
+
+The terrain, textures, WebAssembly, pictures and film are committed, because
+making them needs a running server, Rust, Blender and a graphics card.
+
+TODO: Astro stays at 7.4.1 because later versions need Node 22.23.4 or
+newer. The two advisories fixed since then concern
+`@astrojs/node` and dynamic tag names; the site uses neither. Raise it once
+everybody who builds the site has that Node.
+
+## Whose work is in here
+
+All block textures, the crab and the pictures were made for this site; none of
+Mojang's files are used. Fonts: Jersey 10 and Geologica, both under the SIL Open
+Font License 1.1. three.js, Astro, marked and Pagefind are under the MIT License.
+
+Not an official Minecraft product. Not approved by or associated with Mojang or
+Microsoft.
