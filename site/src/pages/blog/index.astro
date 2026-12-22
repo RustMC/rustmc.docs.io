@@ -6,7 +6,7 @@ import Head from "../../components/Head.astro";
 import { at, day } from "../../lib/site";
 const posts = (await getCollection("blog")).sort((a, b) => +b.data.date - +a.data.date);
 ---
-<Base title="Blog" description="Longer stories about how RustMC is built and measured.">
+<Base title="RustMC blog" description="Longer stories about how RustMC is built and measured.">
   <main id="main">
     <Head title="Blog" view="blog" loop at="50% 45%" intro="Longer stories about how RustMC is built and measured." />
     <div class="page">

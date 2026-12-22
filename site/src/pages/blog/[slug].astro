@@ -3,6 +3,7 @@
 import { getCollection, render } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import Head from "../../components/Head.astro";
+import { postFacts } from "../../lib/facts";
 import { at, day } from "../../lib/site";
 export async function getStaticPaths() {
   const posts = (await getCollection("blog")).sort((a, b) => +a.data.date - +b.data.date);
@@ -12,7 +13,7 @@ const { post, older, newer } = Astro.props;
 const { Content } = await render(post);
 const minutes = Math.max(1, Math.round((post.body ?? "").split(/\s+/).length / 220));
 ---
-<Base title={post.data.title} description={post.data.description} image={post.data.cover}>
+<Base title={post.data.title} description={post.data.description} image={post.data.cover} facts={postFacts(post, Astro.site!)} article>
   <main id="main" data-pagefind-body>
     <Head title={post.data.title} view="blog" at="50% 60%" low>
       <p><time datetime={post.data.date.toISOString()}>{day(post.data.date)}</time>, {minutes} minutes to read</p>

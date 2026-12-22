@@ -6,6 +6,7 @@ import status from "../data/status.json";
 import info from "../world/world.json";
 import table from "../world/blocks.json";
 import { HOTBAR } from "../world/hotbar";
+import { homeFacts } from "../lib/facts";
 import { LINKS, VERSION, at } from "../lib/site";
 
 const { many, few } = status.loading;
@@ -32,7 +33,7 @@ const WORKS = [
 const film = existsSync("public/film/film.webm");
 const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stages", "Chunks"], ["works", "What works"], ["plan", "The plan"], ["start", "Start"], ["end", "Bedrock"]];
 ---
-<Base bare>
+<Base bare facts={homeFacts(Astro.site!)}>
   <div class="stage" aria-hidden="true">
     <img class="poster" src={at("views/hero.webp")} alt="" />
     <canvas id="world"></canvas>
@@ -42,7 +43,7 @@ const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stag
   <main id="main" data-pagefind-body>
     <section data-scene="hero" id="hero">
       <div class="slab">
-        <h1>A Minecraft server written in Rust</h1>
+        <h1>RustMC, a Minecraft server written in Rust</h1>
         <p>Join with the normal Java 26.3 client, explore, build with friends, and find everything where you left it after a restart.</p>
         <div class="keys">
           <a class="key main" href={at("download/")}>Download {VERSION}</a>
@@ -134,7 +135,7 @@ const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stag
           <li><a href={at("docs/")}>Docs</a></li><li><a href={at("progress/")}>Progress</a></li><li><a href={at("blog/")}>Blog</a></li><li><a href={at("updates/")}>Updates</a></li>
           <li><a href={at("tester/")}>Become a tester</a></li><li><a href={at("sponsor/")}>Sponsor</a></li><li><a href={LINKS.repo}>GitHub</a></li><li><a href={LINKS.site}>This site's code</a></li>
         </ul>
-        <p class="small">Open source under Apache 2.0. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+        <p class="small">RustMC is server software, written in the programming language Rust. It has nothing to do with the game Rust. Open source under Apache 2.0. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
       </footer>
     </section>
   </main>

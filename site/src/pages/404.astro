@@ -4,7 +4,7 @@ import Base from "../layouts/Base.astro";
 import Head from "../components/Head.astro";
 import { at } from "../lib/site";
 ---
-<Base title="Page not found" description="There is no page at this address.">
+<Base title="Page not found" description="There is no page at this address." hidden>
   <main id="main">
     <Head title="This chunk is empty" view="updates" at="50% 60%" intro="There is no page at this address. It may have moved, or the link has a typo.">
       <div class="keys"><a class="key main" href={at()}>Go to the start page</a><a class="key" href={at("docs/")}>Look in the docs</a></div>

@@ -7,7 +7,7 @@ import { LINKS, day } from "../../lib/site";
 const AREAS = [["server", "Server"], ["docs", "Docs"], ["tools", "Tools"], ["checks", "Checks"], ["other", "Other"]];
 const days = [...new Set(updates.map((u) => u.d))].map((d) => ({ d, list: updates.filter((u) => u.d === d) }));
 ---
-<Base title="Updates" description="Every change on RustMC's main branch, newest first.">
+<Base title="RustMC updates" description="Every change on RustMC's main branch, newest first.">
   <main id="main">
     <Head title="Updates" view="updates" at="50% 60%" intro={`All ${updates.length} changes on the main branch, newest first.`} />
     <div class="page">
