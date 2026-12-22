@@ -23,5 +23,5 @@ for (const stop of stops.split(",")) {
   await p.waitForTimeout(+wait);
   await p.screenshot({ path: `${dir}/${name}.png` });
 }
-console.log("wide:", await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), "scale", await p.evaluate(() => window.engine?.renderer.getPixelRatio()));
+console.log("wide:", await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), "scale", await p.evaluate(() => window.engine?.scale));
 await b.close();

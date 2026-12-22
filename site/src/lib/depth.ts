@@ -59,7 +59,7 @@ export function addDepth(canvas: HTMLCanvasElement) {
     const goal = { x: 0, y: 0 }, now = { x: 0, y: 0 };
     let moved = 0, seen = true, waiting = false;
     const size = () => {
-      const scale = Math.min(devicePixelRatio, 1.5);
+      const scale = Math.min(devicePixelRatio, 2);
       canvas.width = canvas.clientWidth * scale;
       canvas.height = canvas.clientHeight * scale;
       gl.viewport(0, 0, canvas.width, canvas.height);

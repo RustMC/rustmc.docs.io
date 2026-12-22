@@ -33,19 +33,21 @@ export function runHome() {
   );
   // The film also plays where the 3D world cannot run; where it can, the world rests meanwhile.
   let rest = (_: boolean) => {};
-  const film = $<HTMLDialogElement>("film"), video = film.querySelector("video")!;
-  document.querySelectorAll("[data-film]").forEach((b) => b.addEventListener("click", () => {
-    film.showModal();
-    rest(true);
-    video.currentTime = 0;
-    video.play().catch(() => {});
-  }));
-  film.querySelector("button")!.addEventListener("click", () => film.close());
-  film.addEventListener("click", (e) => e.target === film && film.close());
-  film.addEventListener("close", () => {
-    video.pause();
-    rest(false);
-  });
+  const film = document.querySelector<HTMLDialogElement>("#film"), video = film?.querySelector("video");
+  if (film && video) {
+    document.querySelectorAll("[data-film]").forEach((b) => b.addEventListener("click", () => {
+      film.showModal();
+      rest(true);
+      video.currentTime = 0;
+      video.play().catch(() => {});
+    }));
+    film.querySelector("button")!.addEventListener("click", () => film.close());
+    film.addEventListener("click", (e) => e.target === film && film.close());
+    film.addEventListener("close", () => {
+      video.pause();
+      rest(false);
+    });
+  }
   const threads = document.querySelectorAll<HTMLButtonElement>("[data-threads]");
   const ours = $<HTMLOutputElement>("ours"), theirs = $<HTMLOutputElement>("theirs");
   let race: Race | null = null;
@@ -81,10 +83,10 @@ export function runHome() {
   const card = String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   const strong = !phone && /nvidia|geforce|rtx|radeon (rx|pro)|apple m\d|intel.*arc/i.test(card);
   const quality: Quality = phone
-    ? { strong: false, bushy: false, shadows: false, maxScale: 1.5, samples: 0 }
+    ? { strong: false, bushy: false, shadows: false, maxScale: 1.25, sharp: 2, samples: 0 }
     : strong
-      ? { strong, bushy: true, shadows: true, maxScale: 2, samples: 4 }
-      : { strong, bushy: true, shadows: true, maxScale: 1, samples: 0 };
+      ? { strong, bushy: true, shadows: true, maxScale: 2, sharp: 2, samples: 4 }
+      : { strong, bushy: true, shadows: true, maxScale: 1, sharp: 2, samples: 0 };
   let engine: Engine;
   try {
     engine = new Engine(canvas, import.meta.env.BASE_URL.replace(/\/?$/, "/"), quality);
@@ -295,7 +297,7 @@ export function runHome() {
     resting ? engine.stop() : engine.start();
     sound.rest(resting);
   };
-  document.addEventListener("visibilitychange", () => rest(document.hidden || film.open));
+  document.addEventListener("visibilitychange", () => rest(document.hidden || !!film?.open));
   engine.start();
   if (import.meta.env.DEV || location.hash === "#debug") Object.assign(window, { engine, director, race, flight, tnt });
 }

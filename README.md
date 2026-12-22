@@ -5,7 +5,7 @@ The website of [RustMC](https://github.com/RustMC/RustMC), published at
 
 It is a scroll through a real world that RustMC generated, from the sky down to
 bedrock, plus docs, blog, progress, updates and downloads. Visitors can walk
-around in that world, fly through its caves and watch a short film of it.
+around in that world, and fly through its caves.
 
 ## Run it
 
@@ -46,7 +46,7 @@ blender -b -P "$PWD/pipeline/crab.py"         # the crab
 blender -b -P "$PWD/pipeline/render.py"       # page pictures (add -- --fast for drafts)
 blender -b -P "$PWD/pipeline/render.py" -- --depth docs updates tester sponsor
 pipeline/views.sh                             # pictures to WebP
-blender -b -P "$PWD/pipeline/film.py"         # film and moving page heads, about an hour
+blender -b -P "$PWD/pipeline/film.py"         # film and moving page heads in 4K, about five hours
 pipeline/film.sh film progress blog download  # frames to video; needs ffmpeg
 python3 pipeline/flight.py                    # the way through the caves
 node tools/poster.mjs http://127.0.0.1:4400/#debug poster.png  # first picture
@@ -69,6 +69,8 @@ are the files in `site/src/content/blog/`.
 ```sh
 python3 tools/links.py site/dist              # links, pictures and anchors
 node tools/access.mjs http://127.0.0.1:4400/  # needs the preview running
+node tools/sharp.mjs http://127.0.0.1:4400/ out 1    # pictures to judge sharpness, still and moving
+node tools/passes.mjs 1920x1080 URL URL       # what a picture costs, one build against another
 ```
 
 The terrain, textures, WebAssembly, pictures and film are committed, because
@@ -87,3 +89,7 @@ Font License 1.1. three.js, Astro, marked and Pagefind are under the MIT License
 
 Not an official Minecraft product. Not approved by or associated with Mojang or
 Microsoft.
+
+## Still to do
+
+- TODO: add the film (`film.webm`, `film-4k.webm`, `film.mp4` in `site/public/film/`). Its button appears once the file is there.

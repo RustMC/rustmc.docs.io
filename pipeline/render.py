@@ -40,7 +40,7 @@ VIEWS = {
 }
 
 
-scene.cycles.samples = 24 if fast else 160
+scene.cycles.samples = 24 if fast else 72
 depth = "--depth" in args
 if depth:
     m = bpy.data.materials.new("depth")
@@ -85,7 +85,7 @@ for name in wanted or VIEWS:
         extra += add_crab(*crab)
         frame = crab[-1]
     scene.frame_set(frame)
-    w, h = v.get("size", (2000, 1000))
+    w, h = v.get("size", (3840, 1920))
     scene.render.resolution_x, scene.render.resolution_y = (w // 3, h // 3) if fast else (1000, 500) if depth else (w, h)
     scene.render.filepath = str(ROOT / f".cache/views/{name}{'-depth' if depth else ''}.png")
     bpy.ops.render.render(write_still=True)

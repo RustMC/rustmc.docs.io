@@ -88,7 +88,7 @@ SHOTS = {
                     eye=[(-70, 132, 236), (-52, 140, 250), (-34, 148, 262)],
                     look=[(6, 136, 96), (6, 138, 96), (6, 140, 96)], fov=(44, 42), sky=(MOON, MOON), stars=1.6),
 }
-# Loops for page heads, 1600 by 800: the camera stands still, the crabs move.
+# Loops for page heads, 2560 by 1280: the camera stands still, the crabs move.
 LOOPS = {
     "progress": dict(frames=32, eye=(118, 2, 234), look=(108, -18, 188), fov=44, sky=DAY, dim=.16,
                      lamps=[((112, 6, 216), 60000), ((140, -10, 212), 42000), ((126, -28, 210), 30000)],
@@ -118,7 +118,7 @@ def lamp(place, power):
 
 
 scene.render.fps = FPS
-scene.cycles.samples = 16 if fast else 48
+scene.cycles.samples = 16 if fast else 24
 scene.cycles.adaptive_threshold = .03
 for name in names:
     name, _, part = name.partition(":")
@@ -132,7 +132,7 @@ for name in names:
     powers = [v[1] for v in shot.get("lamps", [])]
     folder = ROOT / ".cache/film" / (name + ("-fast" if fast else ""))
     folder.mkdir(parents=True, exist_ok=True)
-    w, h = (1600, 800) if loop else (1600, 900)
+    w, h = (2560, 1280) if loop else (3840, 2160)
     scene.render.resolution_x, scene.render.resolution_y = (w * 2 // 5, h * 2 // 5) if fast else (w, h)
     for f in range(first, last + 1, still or 1):
         out = folder / f"{f:04}.png"

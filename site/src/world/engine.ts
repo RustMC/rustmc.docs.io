@@ -16,13 +16,23 @@ export const HALF = info.size / 2;
 export const ACROSS = info.size / 16;
 const QUAD_WORDS = 8;
 const SHADOW_SIZE = 4096;
+/** Places within a pixel that are visited in turn (Halton's sequence). */
+const halton = (i: number, base: number) => {
+  let f = 1, r = 0;
+  for (; i > 0; i = Math.floor(i / base)) r += (f /= base) * (i % base);
+  return r;
+};
+const SHIFTS = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5]);
 
 export interface Quality {
   /** A strong graphics card: water mirrors its surroundings. */
   strong: boolean;
   bushy: boolean;
   shadows: boolean;
+  /** Most pixels drawn for one of the page, before the pictures are added up. */
   maxScale: number;
+  /** Most pixels shown for one of the page. */
+  sharp: number;
   samples: number;
 }
 
@@ -104,10 +114,17 @@ export class Engine {
   private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private sky: THREE.Mesh;
   private screen!: { scene: THREE.WebGLRenderTarget; glow: THREE.WebGLRenderTarget[] };
-  private passes: Record<"shrink" | "grow" | "rays" | "finish", THREE.RawShaderMaterial>;
+  private passes: Record<"shrink" | "grow" | "rays" | "gather" | "finish", THREE.RawShaderMaterial>;
+  /** What all pictures so far add up to, and the same one picture ago. */
+  private sums: THREE.WebGLRenderTarget[] = [];
+  private turn = 0;
+  private fresh = true;
+  private lastView = new THREE.Matrix4();
   private raysTarget: THREE.WebGLRenderTarget | null = null;
   private quad: THREE.Mesh;
   private scale: number;
+  private width = 0;
+  private height = 0;
   private slow = 0;
   private fast = 0;
   private last = 0;
@@ -130,11 +147,11 @@ export class Engine {
       tiles: u(null), tint: u(null), pick: u(new THREE.Vector3(1e6, 0, 0)), plain: u(0),
       sunDir: u(new THREE.Vector3(0, 1, 0)), moonDir: u(new THREE.Vector3(0, 1, 0)),
       sunColor: u(new THREE.Color()), skyTop: u(new THREE.Color()), skyLow: u(new THREE.Color()),
-      ground: u(new THREE.Color()), haze: u(new THREE.Color()), hazeAmount: u(0.00062),
+      ground: u(new THREE.Color()), haze: u(new THREE.Color()), hazeAmount: u(0.00042),
       night: u(0), lampPower: u(2.2), daylight: u(1), torch: u(new THREE.Vector4()),
       shadowMap: u(null), shadowMatrix: u(new THREE.Matrix4()), shadowOn: u(0),
       unproject: u(new THREE.Matrix4()), dusk: u(0),
-      mirrors: u(0), before: u(null), beforeDepth: u(null),
+      mirrors: u(0), before: u(null), beforeDepth: u(null), finer: u(-0.6),
     };
     const block = (name: string, vertexShader: string, fragmentShader: string, more: THREE.ShaderMaterialParameters = {}, own: Record<string, THREE.IUniform> = {}) =>
       new THREE.RawShaderMaterial({ name, glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms: { ...this.uniforms, ...own }, ...more });
@@ -154,8 +171,11 @@ export class Engine {
       shrink: block("shrink", glsl.screenVertex, glsl.shrinkFragment, { depthTest: false, depthWrite: false }, { source: u(null), texel: u(new THREE.Vector2()), first: u(0) }),
       grow: block("grow", glsl.screenVertex, glsl.growFragment, { depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true }, { source: u(null), texel: u(new THREE.Vector2()) }),
       rays: block("rays", glsl.screenVertex, glsl.raysFragment, { depthTest: false, depthWrite: false }, { source: u(null), sunAt: u(new THREE.Vector2()) }),
+      gather: block("gather", glsl.screenVertex, glsl.gatherFragment, { depthTest: false, depthWrite: false }, {
+        source: u(null), before: u(null), depth: u(null), texel: u(new THREE.Vector2()), beforeTexel: u(new THREE.Vector2()), shift: u(new THREE.Vector2()), reproject: u(new THREE.Matrix4()), fresh: u(1),
+      }),
       finish: block("finish", glsl.screenVertex, glsl.finishFragment, { depthTest: false, depthWrite: false }, {
-        source: u(null), glow: u(null), rays: u(null), texel: u(new THREE.Vector2()), glowAmount: u(0.07), exposure: u(1), under: u(0), raysOn: u(0), smoothing: u(quality.samples ? 0 : 1), shade: u(0.22),
+        source: u(null), glow: u(null), rays: u(null), texel: u(new THREE.Vector2()), glowAmount: u(0.07), exposure: u(1), under: u(0), raysOn: u(0), sharpen: u(0.22), shade: u(0.22),
       }),
     };
     const triangle = new THREE.BufferGeometry();
@@ -415,15 +435,27 @@ export class Engine {
     const w = this.renderer.domElement.clientWidth || innerWidth, h = this.renderer.domElement.clientHeight || innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(this.scale);
-    this.renderer.setSize(w, h, false);
+    const shown = Math.min(devicePixelRatio, this.quality.sharp);
+    if (this.renderer.getPixelRatio() !== shown || this.width !== w || this.height !== h || !this.sums.length) {
+      this.renderer.setPixelRatio(shown);
+      this.renderer.setSize(w, h, false);
+      [this.width, this.height] = [w, h];
+      this.sums.forEach((t) => t.dispose());
+      const { width, height } = this.renderer.domElement;
+      // Ten bits a colour: half the memory traffic of sixteen, which is what a small graphics chip is short of.
+      const ten = { internalFormat: "RGB10_A2", type: "UNSIGNED_INT_2_10_10_10_REV" as unknown as THREE.TextureDataType } as const;
+      this.sums = [0, 1].map(() => new THREE.WebGLRenderTarget(width, height, { ...ten, depthBuffer: false }));
+      this.fresh = true;
+    }
     const W = Math.max(2, Math.floor(w * this.scale)), H = Math.max(2, Math.floor(h * this.scale));
     if (this.screen) [this.screen.scene, this.raysTarget!, ...this.screen.glow].forEach((t) => t.dispose());
     // Half the memory of the usual 16 bits per channel, and still brighter than white.
     const small = { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type };
     const scene = new THREE.WebGLRenderTarget(W, H, { ...small, samples: this.quality.samples });
+    scene.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType);
+    // Fine texture detail for the size it is shown at, not the size it is drawn at.
+    this.uniforms.finer.value = -0.6 - Math.max(0, Math.log2(shown / this.scale));
     if (this.quality.strong) {
-      scene.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType);
       this.uniforms.before.value = scene.texture;
       this.uniforms.beforeDepth.value = scene.depthTexture;
       this.uniforms.mirrors.value = 1;
@@ -486,9 +518,28 @@ export class Engine {
     if (!u.tiles.value || !u.tint.value) this.worldGroup.visible = false;
     else this.worldGroup.visible = true;
     const { scene, glow } = this.screen;
+    // Draw a fraction of a pixel to the side; the gather pass knows by how much.
+    const { projectionMatrix: lens, projectionMatrixInverse: unlens, matrixWorldInverse } = this.camera;
+    const view = new THREE.Matrix4().multiplyMatrices(lens, matrixWorldInverse);
+    const [sx, sy] = SHIFTS[this.turn++ % SHIFTS.length];
+    const [ex, ey] = [lens.elements[8], lens.elements[9]];
+    lens.elements[8] -= (2 * sx) / scene.width;
+    lens.elements[9] -= (2 * sy) / scene.height;
     this.renderer.setRenderTarget(scene);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+    [lens.elements[8], lens.elements[9]] = [ex, ey];
+    const [sum, last] = this.turn % 2 ? this.sums : [this.sums[1], this.sums[0]];
+    const g = this.passes.gather.uniforms;
+    g.before.value = last.texture;
+    g.beforeTexel.value.set(1 / last.width, 1 / last.height);
+    g.depth.value = scene.depthTexture;
+    g.shift.value.set(sx, sy);
+    g.fresh.value = this.fresh ? 1 : 0;
+    g.reproject.value.multiplyMatrices(this.lastView, new THREE.Matrix4().multiplyMatrices(this.camera.matrixWorld, unlens));
+    this.pass(this.passes.gather, scene.texture, sum);
+    this.lastView.copy(view);
+    this.fresh = false;
     let from = scene.texture;
     glow.forEach((target, i) => {
       this.passes.shrink.uniforms.first.value = i === 0 ? 1 : 0;
@@ -498,7 +549,7 @@ export class Engine {
     for (let i = glow.length - 1; i > 0; i--) this.pass(this.passes.grow, glow[i].texture, glow[i - 1]);
     this.passes.finish.uniforms.glow.value = glow[0].texture;
     this.passes.finish.uniforms.raysOn.value = this.drawRays();
-    this.pass(this.passes.finish, scene.texture, null);
+    this.pass(this.passes.finish, sum.texture, null);
   }
 
   /** Sun rays, while the sun is in or near the picture. Returns their strength. */
@@ -567,15 +618,15 @@ export class Engine {
     this.render();
   }
 
-  /** Lowers the resolution when pictures take too long, and raises it again.
-   *  It accepts 30 a second: a sharp picture is worth more than a fast one. */
+  /** Draws fewer pixels when pictures take too long, and more again later. The
+   *  gather pass keeps the result sharp, so this aims for 36 a second. */
   private pace(dt: number) {
     if (this.loaded < ACROSS * ACROSS || document.hidden) return;
-    this.slow = dt > 0.036 ? this.slow + 1 : Math.max(0, this.slow - 2);
+    this.slow = dt > 0.028 ? this.slow + 1 : Math.max(0, this.slow - 2);
     this.fast = dt < 0.0125 ? this.fast + 1 : 0;
     const most = Math.min(devicePixelRatio, this.quality.maxScale);
-    if (this.slow > 24 && this.scale > 0.7) {
-      this.scale = Math.max(0.7, this.scale * 0.85);
+    if (this.slow > 24 && this.scale > 0.6) {
+      this.scale = Math.max(0.6, this.scale * 0.88);
       this.slow = 0;
       this.resize();
     } else if (this.fast > 240 && this.scale < most) {

@@ -159,7 +159,7 @@ export const blockFragment = /* glsl */ `
 precision highp float; precision highp int; precision highp sampler2DArray;
 uniform sampler2DArray tiles;
 uniform sampler2D tint;
-uniform float time, cutout;
+uniform float time, cutout, finer;
 uniform vec3 pick;
 in vec3 vAt, vWorld;
 flat in vec3 vNormal;
@@ -174,7 +174,7 @@ void main() {
   vec4 texel;
   if (cutout > 0.5) {
     vec2 uv = vKind == 3 ? vCorner : vec2(vCorner.x, 1.0 - vCorner.y);
-    texel = texture(tiles, vec3(uv, float(vLayer)));
+    texel = texture(tiles, vec3(uv, float(vLayer)), finer);
     if (texel.a < 0.42) discard;
     if (vTint == 1) texel.rgb *= texture(tint, (vWorld.xz + 200.0) / 400.0).rgb;
   } else if (vLayer == 255) {
@@ -191,7 +191,7 @@ void main() {
       if (turn > 0.5) uv.x = -uv.x;
       if ((vFace == 2 || vFace == 3) && fract(turn * 7.0) > 0.5) uv = uv.yx;
     }
-    texel = textureGrad(tiles, vec3(uv, float(vLayer)), dx, dy);
+    texel = textureGrad(tiles, vec3(uv, float(vLayer)), dx * exp2(finer), dy * exp2(finer));
     float grass = clamp((1.0 - texel.a) * 2.0, 0.0, 1.0);
     if (grass > 0.0) texel.rgb *= mix(vec3(1.0), texture(tint, (vWorld.xz + 200.0) / 400.0).rgb, grass);
     texel.rgb *= 0.95 + 0.1 * fract(turn * 13.0);
@@ -450,10 +450,78 @@ void main() {
   c += 2.0 * (texture(source, vUv + texel * vec2(1.0, -1.0)).rgb + texture(source, vUv - texel).rgb);
   outColor = vec4(c / 12.0, 1.0);
 }`;
+/**
+ * Adds the newest picture to the ones before it.
+ *
+ * Why: every picture is drawn a fraction of a pixel to the side of the last.
+ * Together they hold several samples for each pixel of the screen, which is
+ * sharper than any single picture this graphics card could draw in time, and
+ * without stair steps. Old colours follow the camera through the depth, and are
+ * kept within the range of their new neighbours so that nothing leaves a trail.
+ */
+export const gatherFragment = /* glsl */ `
+precision highp float;
+uniform sampler2D source, before;
+uniform highp sampler2D depth;
+uniform vec2 texel, beforeTexel, shift;
+uniform mat4 reproject;
+uniform float fresh;
+in vec2 vUv;
+layout(location = 0) out vec4 outColor;
+// Kept as the root of c / (1 + c): it holds glaring light in ten bits, and one
+// glaring sample cannot outweigh the others.
+vec3 calm(vec3 c) { return sqrt(c / (1.0 + max(c.r, max(c.g, c.b)))); }
+/* A smooth look-up that stays sharp (Catmull-Rom) where the plain one blurs. */
+vec3 old(vec2 uv) {
+  vec2 at = uv / beforeTexel, mid = floor(at - 0.5) + 0.5, f = at - mid;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;
+  vec2 p0 = (mid - 1.0) * beforeTexel, p3 = (mid + 2.0) * beforeTexel, p12 = (mid + w2 / w12) * beforeTexel;
+  vec4 sum = vec4(texture(before, vec2(p12.x, p0.y)).rgb, 1.0) * w12.x * w0.y
+    + vec4(texture(before, vec2(p0.x, p12.y)).rgb, 1.0) * w0.x * w12.y
+    + vec4(texture(before, p12).rgb, 1.0) * w12.x * w12.y
+    + vec4(texture(before, vec2(p3.x, p12.y)).rgb, 1.0) * w3.x * w12.y
+    + vec4(texture(before, vec2(p12.x, p3.y)).rgb, 1.0) * w12.x * w3.y;
+  return max(sum.rgb / sum.a, 0.0);
+}
+void main() {
+  vec2 size = 1.0 / texel, at = vUv * size + shift;
+  ivec2 cell = ivec2(floor(at)), last = ivec2(size) - 1;
+  vec3 sum = vec3(0.0), mean = vec3(0.0), square = vec3(0.0);
+  float weight = 0.0, best = 0.0, nearest = 1.0;
+  // This sample and the four beside it.
+  for (int i = 0; i < 5; i++) {
+    ivec2 p = cell + ivec2(i == 1 ? 1 : i == 2 ? -1 : 0, i == 3 ? 1 : i == 4 ? -1 : 0);
+    vec2 off = vec2(p) + 0.5 - at;
+    p = clamp(p, ivec2(0), last);
+    vec3 c = calm(texelFetch(source, p, 0).rgb);
+    nearest = min(nearest, texelFetch(depth, p, 0).r);
+    float w = exp(-2.6 * dot(off, off));
+    sum += c * w;
+    weight += w;
+    best = max(best, w);
+    mean += c;
+    square += c * c;
+  }
+  vec3 now = sum / weight;
+  mean /= 5.0;
+  vec3 spread = sqrt(max(square / 5.0 - mean * mean, 0.0)) * 1.5 + 0.002;
+  // The nearest thing around decides how the pixel moved, so edges stay whole.
+  vec4 back = reproject * vec4(vec3(vUv, nearest) * 2.0 - 1.0, 1.0);
+  vec2 was = back.xy / back.w * 0.5 + 0.5;
+  bool gone = back.w <= 0.0 || any(lessThan(was, vec2(0.0))) || any(greaterThan(was, vec2(1.0)));
+  float moved = length((was - vUv) / beforeTexel);
+  // A sample right on this pixel counts more than one beside it.
+  float take = mix(0.06, 0.14, smoothstep(0.0, 6.0, moved)) * mix(0.35, 1.0, best);
+  if (gone) take = 1.0;
+  vec3 past = clamp(old(was), mean - spread, mean + spread);
+  float grain = fract(sin(dot(gl_FragCoord.xy + shift * 97.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  outColor = vec4(mix(past, now, max(take, fresh)) + grain / 1023.0, 1.0);
+}`;
 export const finishFragment = /* glsl */ `
 precision highp float;
 uniform sampler2D source, glow, rays;
-uniform float glowAmount, exposure, under, raysOn, smoothing, shade;
+uniform float glowAmount, exposure, under, raysOn, sharpen, shade;
 uniform vec2 texel;
 in vec2 vUv;
 layout(location = 0) out vec4 outColor;
@@ -467,23 +535,19 @@ vec3 tone(vec3 c) {
   c *= eased / peak;
   return mix(c, vec3(eased), 1.0 - 1.0 / (0.12 * (peak - eased) + 1.0));
 }
-float bright(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
-vec3 take(vec2 o) { return tone(texture(source, vUv + o * texel).rgb); }
-/* Smooths stair steps along edges, for screens drawn without multisampling. */
-vec3 smoothed() {
-  vec3 m = take(vec2(0.0));
-  float a = bright(take(vec2(-1.0, -1.0))), b = bright(take(vec2(1.0, -1.0))), c = bright(take(vec2(-1.0, 1.0))), d = bright(take(vec2(1.0, 1.0))), e = bright(m);
-  float low = min(e, min(min(a, b), min(c, d))), high = max(e, max(max(a, b), max(c, d)));
-  if (high - low < max(0.06, high * 0.16)) return m;
-  vec2 way = vec2((c + d) - (a + b), (a + c) - (b + d));
-  way = clamp(way / (min(abs(way.x), abs(way.y)) + max((a + b + c + d) * 0.03, 0.008)), -6.0, 6.0);
-  vec3 near = 0.5 * (take(way * -0.1667) + take(way * 0.1667));
-  vec3 wide = near * 0.5 + 0.25 * (take(way * -0.5) + take(way * 0.5));
-  float w = bright(wide);
-  return w < low || w > high ? near : wide;
+/* Brings out fine detail, but never past the brightest and darkest neighbour. */
+vec3 crisp() {
+  vec3 m = texture(source, vUv).rgb;
+  vec3 a = texture(source, vUv - vec2(texel.x, 0.0)).rgb, b = texture(source, vUv + vec2(texel.x, 0.0)).rgb;
+  vec3 c = texture(source, vUv - vec2(0.0, texel.y)).rgb, d = texture(source, vUv + vec2(0.0, texel.y)).rgb;
+  vec3 low = min(m, min(min(a, b), min(c, d))), high = max(m, max(max(a, b), max(c, d)));
+  m = clamp(m + (m * 4.0 - a - b - c - d) * sharpen, low, high);
+  // Back from the form in which gatherFragment keeps colours.
+  m *= m;
+  return m / max(1.0 - max(m.r, max(m.g, m.b)), 0.001);
 }
 void main() {
-  vec3 c = smoothing > 0.5 ? smoothed() : texture(source, vUv).rgb;
+  vec3 c = crisp();
   c += texture(glow, vUv).rgb * glowAmount;
   if (raysOn > 0.0) c += texture(rays, vUv).rgb * raysOn;
   // A little darker towards the corners, as through a lens.

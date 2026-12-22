@@ -21,8 +21,11 @@ for png in sorted(Path(".cache/views").glob("*.png")):
         w, h = picture.size
         cut = round(w * 630 / 1200)
         picture = picture.crop((0, (h - cut) // 3, w, (h - cut) // 3 + cut)).resize((1200, 630), Image.LANCZOS)
-    picture.save(f"site/public/views/{name}.webp", quality=80, method=6)
-    if name != "share":
-        picture.resize((1000, round(1000 * picture.height / picture.width)), Image.LANCZOS).save(f"site/public/views/{name}-small.webp", quality=76, method=6)
+    if name == "share":
+        picture.save("site/public/views/share.webp", quality=84, method=6)
+    else:
+        # The browser takes the size that fits its screen.
+        for wide, end, quality in ((3840, "-large", 82), (2000, "", 86), (1000, "-small", 80)):
+            picture.resize((wide, round(wide * picture.height / picture.width)), Image.LANCZOS).save(f"site/public/views/{name}{end}.webp", quality=quality, method=6)
     print(name, Path(f"site/public/views/{name}.webp").stat().st_size // 1024, "KB")
 PY

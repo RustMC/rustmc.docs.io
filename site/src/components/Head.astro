@@ -8,7 +8,7 @@ const { title, intro, view, low = false, loop = false, at: focus = "50% 50%" } =
 const deep = !loop && existsSync(`public/views/${view}-depth.webp`);
 ---
 <div class:list={["scene-head", { low }]}>
-  <img class="back" alt="" src={at(`views/${view}.webp`)} srcset={`${at(`views/${view}-small.webp`)} 1000w, ${at(`views/${view}.webp`)} 2000w`} sizes="100vw" style={`object-position:${focus}`} fetchpriority="high" />
+  <img class="back" alt="" src={at(`views/${view}.webp`)} srcset={`${at(`views/${view}-small.webp`)} 1000w, ${at(`views/${view}.webp`)} 2000w, ${at(`views/${view}-large.webp`)} 3840w`} sizes="100vw" style={`object-position:${focus}`} fetchpriority="high" />
   {deep && <canvas class="back" data-depth={at(`views/${view}-depth.webp`)} aria-hidden="true"></canvas>}
   {loop && (
     <video class="back" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" style={`object-position:${focus}`}>

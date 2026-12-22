@@ -98,6 +98,9 @@ const vertex = figureVertex
   vec4 world = modelMatrix * vec4(turn * (position - pivot) + pivot, 1.0);`)
   .replace("mat3(modelMatrix) * normal", "mat3(modelMatrix) * (turn * normal)");
 
+/** Animals stay on the ground and do not climb into trees. */
+const inTree = (engine: Engine, x: number, y: number, z: number) => /leaves|log/.test(table.blocks[blockAt(engine, x, y - 0.5, z)].name);
+
 /** Puts a herd on the hill and lets it graze. */
 export function addAnimals(engine: Engine) {
   const map = skin();
@@ -109,7 +112,7 @@ export function addAnimals(engine: Engine) {
   for (const [name, x, z] of herd) {
     // Below the trees, not on them.
     let ground = floorBelow(engine, x, 128, z);
-    while (ground !== null && /leaves|log/.test(table.blocks[blockAt(engine, x, ground - 0.5, z)].name)) ground = floorBelow(engine, x, ground - 1, z);
+    while (ground !== null && inTree(engine, x, ground, z)) ground = floorBelow(engine, x, ground - 1, z);
     if (ground === null) continue;
     const own = { skin: { value: map }, sky: { value: 1 }, lamp: { value: 0 }, swing: { value: 0 }, nod: { value: 0 }, flap: { value: 0 } };
     const mesh = new THREE.Mesh(shapes[name], new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: figureFragment, uniforms: { ...engine.uniforms, ...own } }));
@@ -129,7 +132,7 @@ export function addAnimals(engine: Engine) {
       if (walking) {
         const nx = at.x + Math.sin(heading) * dt * pace, nz = at.z + Math.cos(heading) * dt * pace;
         const next = floorBelow(engine, nx, at.y + 1.4, nz);
-        if (next === null || Math.abs(next - at.y) > 1.2 || Math.hypot(nx - x, nz - z) > 14) heading += 1.9;
+        if (next === null || inTree(engine, nx, next, nz) || Math.abs(next - at.y) > 1.2 || Math.hypot(nx - x, nz - z) > 14) heading += 1.9;
         else at.set(nx, next, nz);
       }
       facing += Math.atan2(Math.sin(heading - facing), Math.cos(heading - facing)) * Math.min(1, dt * 3);

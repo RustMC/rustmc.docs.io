@@ -15,10 +15,10 @@ for name in "$@"; do
     ffmpeg -v error -y \
       -framerate 24 -i $shots/1-dawn/%04d.png -framerate 24 -i $shots/2-sign/%04d.png -framerate 24 -i $shots/3-world/%04d.png \
       -framerate 24 -i $shots/4-mine/%04d.png -framerate 24 -i $shots/5-night/%04d.png \
-      -filter_complex "[0][1]xfade=duration=.5:offset=5.5[a];[a][2]xfade=duration=.5:offset=11[b];[b][3]xfade=duration=.5:offset=18.5[c];[c][4]xfade=duration=.5:offset=25,fade=in:0:12,fade=out:st=29.2:d=.8,split[x][y]" \
-      -map "[x]" "${av1[@]}" -crf 32 "$out/film.webm" -map "[y]" "${h264[@]}" -cq 25 "$out/film.mp4"
+      -filter_complex "[0][1]xfade=duration=.5:offset=5.5[a];[a][2]xfade=duration=.5:offset=11[b];[b][3]xfade=duration=.5:offset=18.5[c];[c][4]xfade=duration=.5:offset=25,fade=in:0:12,fade=out:st=29.2:d=.8,split=3[x][m][n];[m]scale=1920:-2:flags=lanczos[y];[n]scale=1920:-2:flags=lanczos[z]" \
+      -map "[x]" "${av1[@]}" -crf 34 "$out/film-4k.webm" -map "[y]" "${av1[@]}" -crf 26 "$out/film.webm" -map "[z]" "${h264[@]}" -cq 23 "$out/film.mp4"
   else
-    ffmpeg -v error -y -framerate 24 -i "$shots/$name/%04d.png" "${av1[@]}" -crf 36 "$out/$name.webm" "${h264[@]}" -cq 28 "$out/$name.mp4"
+    ffmpeg -v error -y -framerate 24 -i "$shots/$name/%04d.png" "${av1[@]}" -crf 27 "$out/$name.webm" "${h264[@]}" -cq 23 "$out/$name.mp4"
   fi
   ls -la "$out/$name".*
 done
