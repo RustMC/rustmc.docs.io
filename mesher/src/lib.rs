@@ -52,6 +52,9 @@ pub struct Block {
 /// Bytes per block in the table the page sends: shape, three layers, light, tint.
 pub const BLOCK_BYTES: usize = 6;
 
+/// Most chunks in a row: a vertex has five bits for each half of its chunk's number.
+const MOST_CHUNKS: usize = 32;
+
 /// A box of blocks with its light and what can be seen of it.
 pub struct World {
     pub sx: usize,
@@ -74,6 +77,7 @@ impl World {
             || !sx.is_multiple_of(16)
             || !sz.is_multiple_of(16)
             || sy > 255
+            || sx.max(sz) > MOST_CHUNKS * 16
         {
             return None;
         }

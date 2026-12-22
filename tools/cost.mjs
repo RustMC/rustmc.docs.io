@@ -10,7 +10,7 @@ console.log(await p.evaluate(async () => {
   const out = [], px = new Uint8Array(4);
   const time = (name) => { const t = []; for (let i = 0; i < 14; i++) { const s = performance.now(); e.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t.push(performance.now() - s); } t.sort((a, b) => a - b); out.push(name.padEnd(26) + t[7].toFixed(1) + " ms  " + (e.renderer.info.render.triangles / 1e6).toFixed(2) + "M"); };
   const hide = (test, f) => { const list = []; e.worldGroup.traverse((o) => { if (o.material && o.visible && test(o)) { o.visible = false; list.push(o); } }); f(); list.forEach((o) => (o.visible = true)); };
-  const scale = (s) => { e.scale = s; e.resize(); };
+  const scale = (s) => { e.level = 0; e.quality.maxScale = s; e.resize(); };
   e.renderer.info.autoReset = false; const r = e.render.bind(e); e.render = () => { e.renderer.info.reset(); r(); };
   scale(1); time("everything, scale 1"); time("again");
   scale(0.55); time("scale 0.55"); scale(1);

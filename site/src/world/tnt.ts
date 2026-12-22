@@ -154,7 +154,7 @@ export class Tnt {
           this.engine.blocks![i] = 0;
           cells.push([x, y, z]);
         }
-    if (cells.length) this.engine.ask({ kind: "blast", cells, block: 0 });
+    if (cells.length) this.engine.ask({ kind: "set", cells, block: 0 });
     for (let i = 0; i < 60 && this.bits.length < BITS; i++) {
       const way = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize();
       this.bits.push({

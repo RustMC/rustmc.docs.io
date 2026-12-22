@@ -84,16 +84,17 @@ export function runHome() {
   const card = String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   const strong = !phone && /nvidia|geforce|rtx|radeon (rx|pro)|apple m\d|intel.*arc/i.test(card);
   const quality: Quality = phone
-    ? { strong: false, bushy: false, shadows: false, maxScale: 1.25, sharp: 2, samples: 0 }
+    ? { strong: false, bushy: false, shadows: false, maxScale: 1.1, sharp: 1.6, samples: 0 }
     : strong
       ? { strong, bushy: true, shadows: true, maxScale: 2, sharp: 2, samples: 4 }
       : { strong, bushy: true, shadows: true, maxScale: 1, sharp: 2, samples: 0 };
   let engine: Engine;
   try {
-    engine = new Engine(canvas, import.meta.env.BASE_URL.replace(/\/?$/, "/"), quality);
+    engine = new Engine(canvas, import.meta.env.BASE_URL.replace(/\/?$/, "/"), quality, remembered());
   } catch (error) {
     return fail(String(error));
   }
+  engine.onLevel = remember;
   engine.onFail = (reason) => {
     engine.stop();
     if (explorer.active) explorer.leave();
@@ -307,6 +308,25 @@ export function runHome() {
   document.addEventListener("visibilitychange", () => rest(document.hidden || !!film?.open));
   engine.start();
   if (import.meta.env.DEV || location.hash === "#debug") Object.assign(window, { engine, director, race, flight, tnt });
+}
+
+/*
+ * How much detail this device could draw smoothly, kept for the next visit so
+ * that the world is smooth from its first picture. Only a small number, and
+ * only in this browser; some browsers refuse to keep anything.
+ */
+const KEPT = "detail";
+function remembered() {
+  try {
+    return Number(localStorage.getItem(KEPT));
+  } catch {
+    return 0;
+  }
+}
+function remember(level: number) {
+  try {
+    localStorage.setItem(KEPT, String(level));
+  } catch {}
 }
 
 /** Lays the block tiles out as one tall picture for the hotbar. */

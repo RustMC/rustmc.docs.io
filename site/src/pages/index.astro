@@ -35,7 +35,7 @@ const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stag
 ---
 <Base bare facts={homeFacts(Astro.site!)}>
   <div class="stage" aria-hidden="true">
-    <img class="poster" src={at("views/hero.webp")} alt="" />
+    <picture><source srcset={at("views/hero-tall.webp")} media="(max-aspect-ratio: 1/1)" /><img class="poster" src={at("views/hero.webp")} alt="" /></picture>
     <canvas id="world"></canvas>
   </div>
   <p class="loading" id="loading" role="progressbar" aria-label="Loading the 3D world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Fetching the world</span> <b>0%</b><i></i></p>
@@ -80,7 +80,8 @@ const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stag
             <button class="key small" type="button" data-threads="many" aria-pressed="true">18 threads</button>
             <button class="key small" type="button" data-threads="few" aria-pressed="false">4 threads</button>
           </div>
-          <p>Both halves load at the measured speed: a player joins a new world at view distance 12, on the same laptop with 4 GB of memory. The official server does more. It also makes structures and runs mobs and redstone; without structures and mobs with 18 threads it took 7.2 s instead of {many.official["Full view"]}. <a href={at("docs/benchmarks/")}>Method and limits</a></p>
+          <p class="brief">A player joins a new world and waits until everything in view is there. Same laptop, measured speed. The official server does more: it also makes villages and runs mobs and redstone. <a href={at("docs/benchmarks/")}>How it was measured</a></p>
+          <p class="full">Both halves load at the measured speed: a player joins a new world at view distance 12, on the same laptop with 4 GB of memory. The official server does more. It also makes structures and runs mobs and redstone; without structures and mobs with 18 threads it took 7.2 s instead of {many.official["Full view"]}. <a href={at("docs/benchmarks/")}>Method and limits</a></p>
         </div>
       </div>
     </section>
@@ -102,7 +103,7 @@ const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stag
 
     <section data-scene="plan" id="plan">
       <div class="slab right">
-        <h2>Eight steps, {doing} to go</h2>
+        <h2>The plan: {status.steps.length} steps, {doing} to go</h2>
         <ol class="plan">{status.steps.map((s) => (
           <li class={s.state}><strong>{s.name}</strong><span>{s.note}</span></li>
         ))}</ol>
@@ -279,22 +280,48 @@ const LAYERS = [["hero", "Sky"], ["world", "Surface"], ["race", "Speed"], ["stag
   .exploring { overflow: hidden; }
 
   /* Without the 3D world the sections stand on the still picture. */
-  .still .depth output, .still .sun, .still #again { display: none; }
-  @media (max-width: 800px) {
-    main > section { padding: 6rem 14px 2rem; align-items: end; }
-    main > section > .slab, main .right { margin: 0; width: 100%; }
+  .still .depth output, .still .sun, .still #again, .still [data-explore], .still [data-flight] { display: none; }
+  .note .brief { display: none; }
+  /* Phones and upright tablets: first the picture, then the card that explains it. */
+  @media (max-width: 800px), (max-width: 1100px) and (orientation: portrait) {
+    .stage { bottom: auto; height: 100lvh; }
+    main > section { padding: 6rem 14px 2rem; align-items: end; justify-content: center; }
+    main > section > .slab, main .right { margin: 0; width: min(640px, 100%); }
+    #world-made, #works, #plan, #start, main > section#end { min-height: 0; padding-top: 56svh; }
     .slab { padding: 1.4rem 1.25rem 1.6rem; }
-    .depth, .loading i { display: none; }
-    .loading { right: 14px; bottom: 14px; }
-    #hero { padding-bottom: 14px; }
-    main .follow { top: auto; bottom: 14px; margin-top: 60vh; }
-    main > section#stages { align-items: end; }
-    .lanes { margin: 0; }
+    .depth { display: none; }
+    .loading { right: auto; left: 50%; translate: -50% 0; bottom: auto; top: 5.6rem; white-space: nowrap; }
+    #hero { min-height: 100svh; padding-bottom: 14px; }
+    main .follow { top: auto; bottom: 14px; margin-top: 60svh; }
+    main > section#stages { align-items: end; min-height: 320vh; }
+    main > section#race { min-height: 180vh; }
+    .race { align-items: center; }
+    .lanes { margin: 0; width: min(640px, 100%); }
+    .note .brief { display: block; }
+    .note .full { display: none; }
+    .note .keys { gap: .7rem; flex-wrap: nowrap; }
+    .note .key { padding-inline: .8rem; white-space: nowrap; }
     .lane { padding: .9rem 1rem 1.1rem; }
     .lane p { font-size: .85rem; }
     .race { top: 5.5rem; height: calc(100svh - 6.5rem); }
+    .race > h2 { font-size: 1.7rem; padding: .5rem 1.1rem .7rem; }
     dl div { grid-template-columns: 1fr; gap: 0; }
     #end .wide { grid-template-columns: 1fr; }
+  }
+  /* Small phones, and phones held sideways. */
+  @media (max-width: 380px) {
+    .note { padding-inline: .9rem; }
+    .note .keys { gap: .4rem; }
+    .note .key { padding-inline: .6rem; font-size: .85rem; }
+  }
+  @media (max-width: 800px) and (max-height: 700px) {
+    #hero h1 { font-size: 2.3rem; }
+    #hero .slab { padding: 1.1rem 1.25rem 1.2rem; }
+  }
+  @media (max-height: 500px) {
+    .depth, .lane p, .note p, .race > h2 { display: none; }
+    .note .keys { margin: 0; }
+    main .follow { top: 5rem; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
 </style>

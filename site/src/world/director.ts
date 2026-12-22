@@ -15,24 +15,32 @@ export interface Pose {
   fov: number;
   /** Share of the window the picture moves left and up, to keep clear of the text. */
   shift?: [number, number];
+  /** What tall windows (phones, upright tablets) see instead: the card is below the picture there. */
+  tall?: Partial<Pick<Pose, "from" | "to">>;
+  /** Blocks from left to right that a tall window has to show. */
+  across?: number;
+  /** How far up the picture moves in tall windows, as a share of the window. */
+  up?: number;
 }
+/** The usual place of the picture above a card. */
+const UP = 0.17;
 type Scene = (progress: number, time: number) => Pose;
 
 const lerp = THREE.MathUtils.lerp;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 export const SCENES: Record<string, Scene> = {
-  hero: (_, t) => ({ from: [-42 + Math.sin(t * 0.06) * 9, 172, 412], to: [4, 88, 60], fov: 40, shift: [-0.03, 0.02] }),
-  world: (p, t) => ({ from: [lerp(-128, -96, p), lerp(118, 134, p), lerp(222, 192, p) + Math.sin(t * 0.1) * 2], to: [12, 122, 80], fov: 52, shift: [-0.17, 0] }),
-  race: () => ({ from: [0, 372, 318], to: [0, 36, 34], fov: 46, shift: [0, 0.05] }),
+  hero: (_, t) => ({ from: [-42 + Math.sin(t * 0.06) * 9, 172, 412], to: [4, 88, 60], fov: 40, shift: [-0.03, 0.02], across: 165, up: 0.1 }),
+  world: (p, t) => ({ from: [lerp(-128, -96, p), lerp(118, 134, p), lerp(222, 192, p) + Math.sin(t * 0.1) * 2], to: [12, 122, 80], fov: 52, shift: [-0.17, 0], across: 175, up: 0.14 }),
+  race: () => ({ from: [0, 372, 318], to: [0, 36, 34], fov: 46, shift: [0, 0.05], across: 430, up: 0.03 }),
   stages: (p, t) => {
     const turn = -0.75 + p * 1.5 + Math.sin(t * 0.12) * 0.05;
-    return { from: [LIFTED.x + Math.sin(turn) * 112, LIFTED.y + 62, LIFTED.z + Math.cos(turn) * 112], to: [LIFTED.x, LIFTED.y - 6, LIFTED.z], fov: 42, shift: [0.19, 0] };
+    return { from: [LIFTED.x + Math.sin(turn) * 112, LIFTED.y + 62, LIFTED.z + Math.cos(turn) * 112], to: [LIFTED.x, LIFTED.y - 6, LIFTED.z], fov: 42, shift: [0.19, 0], across: 84 };
   },
   works: (p) => ({ from: [lerp(-80, -92, p), lerp(56, 30, p), 294], to: [lerp(-84, -96, p), lerp(46, 24, p), 200], fov: 46, shift: [-0.17, 0] }),
   plan: (p) => ({ from: [lerp(112, 122, p), lerp(2, -26, p), 270], to: [lerp(124, 128, p), lerp(-7, -36, p), 190], fov: 46, shift: [0.2, 0] }),
   start: (p) => ({ from: [lerp(-92, -100, p), lerp(-30, -38, p), 258], to: [lerp(-104, -110, p), lerp(-33, -37, p), 196], fov: 46, shift: [-0.2, 0] }),
-  end: (_, t) => ({ from: [-130 + Math.sin(t * 0.08) * 8, -112, 392], to: [0, -6, 110], fov: 44, shift: [0, 0.12] }),
+  end: (_, t) => ({ from: [-130 + Math.sin(t * 0.08) * 8, -112, 392], to: [0, -6, 110], fov: 44, shift: [0, 0.12], tall: { from: [-60 + Math.sin(t * 0.08) * 8, 30, 420], to: [0, 6, 110] }, across: 330 }),
 };
 
 export class Director {
@@ -78,6 +86,7 @@ export class Director {
       other = i - 1;
       mix = smooth((s.top + travel - focus) / (2 * travel));
     }
+    const wide = innerWidth / innerHeight, tall = wide < 1;
     const a = this.pose(i, focus, time), b = this.pose(other, focus, time);
     this.progress = a.p;
     this.weight = { [s.name]: 1 - (other === i ? 0 : mix) };
@@ -86,14 +95,24 @@ export class Director {
       this.scene = s.name;
       this.onScene?.(s.name);
     }
-    const v = (x: [number, number, number], y: [number, number, number]) => new THREE.Vector3(...x).lerp(new THREE.Vector3(...y), mix);
-    const from = v(a.pose.from, b.pose.from), to = v(a.pose.to, b.pose.to);
-    const wide = innerWidth / innerHeight;
-    // Narrow windows: step back, and centre the picture above the text.
-    if (wide < 1.35) from.sub(to).multiplyScalar(Math.min(1.7, (1.35 / wide) ** 0.72)).add(to);
-    const side = wide < 1 ? 0 : 1;
+    const seen = ({ pose }: { pose: Pose }) => {
+      const own = tall ? { ...pose, ...pose.tall } : pose;
+      const from = new THREE.Vector3(...own.from), to = new THREE.Vector3(...own.to);
+      if (wide >= 1.35) return { from, to };
+      // Narrow windows: step back, as far as it takes to show what matters.
+      let back = Math.min(1.7, (1.35 / wide) ** 0.72);
+      if (tall && pose.across) {
+        const need = pose.across / (2 * Math.tan(THREE.MathUtils.degToRad(pose.fov / 2)) * wide);
+        back = need / from.distanceTo(to);
+      }
+      return { from: from.sub(to).multiplyScalar(back).add(to), to };
+    };
+    const first = seen(a), second = seen(b);
+    const from = first.from.lerp(second.from, mix), to = first.to.lerp(second.to, mix);
+    // Tall windows centre the picture above the text.
+    const side = tall ? 0 : 1;
     const [ax, ay] = a.pose.shift ?? [0, 0], [bx, by] = b.pose.shift ?? [0, 0];
-    const goal = { fov: lerp(a.pose.fov, b.pose.fov, mix), x: lerp(ax, bx, mix) * side, y: lerp(ay, by, mix) + (side ? 0 : 0.16) };
+    const goal = { fov: lerp(a.pose.fov, b.pose.fov, mix), x: lerp(ax, bx, mix) * side, y: tall ? lerp(a.pose.up ?? UP, b.pose.up ?? UP, mix) : lerp(ay, by, mix) };
     const k = this.started && !this.still ? 1 - Math.exp(-dt * 5) : 1;
     this.started = true;
     this.at.lerp(from, k);

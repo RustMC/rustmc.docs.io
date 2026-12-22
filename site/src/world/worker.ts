@@ -17,15 +17,15 @@ interface Mesher {
   mesh_at(part: number): number;
   mesh_len(part: number): number;
   mesh_cut(index: number): number;
-  set_block(slot: number, x: number, y: number, z: number, block: number): number;
+  mesh_span(part: number, end: number): number;
+  set_blocks(slot: number, block: number): number;
   look_from(slot: number, x: number, y: number, z: number, steps: number): number;
   chunks_at(): number;
 }
 
 export type Request =
   | { kind: "start"; base: string; bushy: boolean; order: number[] }
-  | { kind: "set"; x: number; y: number; z: number; block: number }
-  | { kind: "blast"; cells: [number, number, number][]; block: number }
+  | { kind: "set"; cells: [number, number, number][]; block: number }
   | { kind: "look"; x: number; y: number; z: number }
   | { kind: "small"; slot: number; sx: number; sz: number; sy: number; blocks: Uint8Array };
 
@@ -38,6 +38,8 @@ export interface ChunkMesh {
   parts: Uint32Array[];
   /** Words up to the end of the west, up and south, and east faces; solid, then deep; then where loose leaves begin. */
   cuts: number[];
+  /** Lowest and highest row of each part. */
+  spans: [number, number][];
 }
 export type Reply =
   | ChunkMesh
@@ -64,7 +66,8 @@ function mesh(slot: number, cx: number, cz: number) {
     new Uint32Array(rust.memory.buffer, rust.mesh_at(part), rust.mesh_len(part)).slice(),
   );
   const cuts = [0, 1, 2, 3, 4, 5, 6].map((i) => rust.mesh_cut(i));
-  send({ kind: "chunk", slot, cx, cz, parts, cuts }, parts.map((p) => p.buffer));
+  const spans = [0, 1, 2, 3].map((part): [number, number] => [rust.mesh_span(part, 0), rust.mesh_span(part, 1)]);
+  send({ kind: "chunk", slot, cx, cz, parts, cuts, spans }, parts.map((p) => p.buffer));
 }
 
 /** Meshes the chunks the last call to the mesher listed. */
@@ -186,15 +189,8 @@ self.onmessage = (event: MessageEvent<Request>) => {
     bushy = ask.bushy;
     start(ask.base, ask.order).catch((e) => send({ kind: "failed", reason: String(e) }));
   } else if (ask.kind === "set") {
-    remesh(rust.set_block(0, ask.x, ask.y, ask.z, ask.block));
-  } else if (ask.kind === "blast") {
-    // Many blocks at once: mesh every chunk they touch a single time.
-    const chunks = new Set<number>();
-    for (const [x, y, z] of ask.cells) {
-      const count = rust.set_block(0, x, y, z, ask.block);
-      new Uint32Array(rust.memory.buffer, rust.chunks_at(), count).forEach((c) => chunks.add(c));
-    }
-    for (const chunk of chunks) mesh(0, chunk % across, Math.floor(chunk / across));
+    give(new Uint8Array(new Uint16Array(ask.cells.flat()).buffer));
+    remesh(rust.set_blocks(0, ask.block));
   } else if (ask.kind === "look") {
     remesh(rust.look_from(0, ask.x, ask.y, ask.z, 40));
   } else {

@@ -217,7 +217,7 @@ export class Explorer {
     const { x, y, z } = this.cell(at);
     if (!this.engine.blocks || x < 0 || z < 0 || y < 0 || x >= info.size || z >= info.size || y >= info.height) return;
     this.engine.blocks[(y * info.size + z) * info.size + x] = block;
-    this.engine.ask({ kind: "set", x, y, z, block });
+    this.engine.ask({ kind: "set", cells: [[x, y, z]], block });
   }
 
   private dig() {
