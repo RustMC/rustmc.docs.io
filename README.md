@@ -52,7 +52,9 @@ python3 pipeline/flight.py                    # the way through the caves
 node tools/poster.mjs http://127.0.0.1:4400/ poster.png  # first picture
 ```
 
-To serve the site from a sub-folder, build with `SITE_BASE=/folder/`.
+To serve the site from a sub-folder, build with `SITE_BASE=/folder/`. When it is
+published, its address comes from Settings, Pages in this repository: after a
+change of the custom domain, run the `site` workflow once.
 
 The terrain scripts need `RUSTMC_DATA`: a folder with the reports of the official
 data generator in `vanilla-data/reports/` and the registry files a RustMC
