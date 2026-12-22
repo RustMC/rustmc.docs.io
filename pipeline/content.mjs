@@ -50,11 +50,13 @@ const GROUPS = [
 ];
 
 const files = new Set(git("ls-tree", "-r", "--name-only", ref).trim().split("\n"));
+/** The first real sentence of a text, for lists of docs and for search engines. */
 const firstParagraph = (text) => {
   for (const block of text.replace(/^# .*\n+/, "").split("\n\n")) {
-    const line = block.split(/\s+/).join(" ").trim();
+    // How far a decision is and its date come first in many files, but do not say what it is about.
+    const line = block.replace(/^#+ .*\n?/, "").split(/\s+/).join(" ").replace(/^(Status: .*?\(\d+ \w+ \d{4}\)\.|Status: \*\*.*?\*\*.*|Date: .*?\.) ?/, "").trim();
     if (!line || /^(#|\||-|\*|```|<|>)/.test(line)) continue;
-    const plain = line.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replaceAll("`", "");
+    const plain = line.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[`*]/g, "");
     return plain.length > 150 ? plain.slice(0, 150).replace(/ \S*$/, "") + "…" : plain;
   }
   return "";
@@ -65,7 +67,10 @@ const docs = GROUPS.flatMap(([group, pages]) =>
   typeof pages === "string"
     ? [...files].filter((f) => f.startsWith(pages + "/") && f.endsWith(".md")).sort().map((source) => {
         const text = read(source);
-        return { group, slug: slugOf(source), title: /^# (.+)/.exec(text)?.[1].trim() ?? source, source, description: firstParagraph(text) };
+        const title = /^# (.+)/.exec(text)?.[1].trim() ?? source;
+        // A decision is best described by what was decided; its first part tells of the time before.
+        const told = /^## Decision\n([\s\S]+)/m.exec(text)?.[1] ?? text;
+        return { group, slug: slugOf(source), title, source, description: firstParagraph(told) || title };
       })
     : pages.map(([slug, title, source, description]) => ({ group, slug, title, source, description })));
 const bySource = new Map(docs.map((d) => [d.source, d.slug]));
@@ -86,7 +91,7 @@ docs.forEach((doc, order) => {
   const body = doc.source.endsWith(".toml")
     ? `The annotated example configuration, \`${doc.source}\`, as it is in the repository. Commented lines show optional keys and their defaults.\n\n\`\`\`toml\n${text.trimEnd()}\n\`\`\`\n`
     : relink(text.replace(/<!--[\s\S]*?-->/g, "").replace(/^# .*\n+/, ""), doc.source);
-  const head = Object.entries({ title: doc.title, description: doc.description, order, source: doc.source, group: doc.group })
+  const head = Object.entries({ title: doc.title, description: doc.description, order, source: doc.source, group: doc.group, changed: git("log", "-1", "--format=%cs", ref, "--", doc.source).trim() })
     .map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n");
   writeFileSync(join(docsOut, `${doc.slug}.md`), `---\n${head}\n---\n\n${body}`);
 });

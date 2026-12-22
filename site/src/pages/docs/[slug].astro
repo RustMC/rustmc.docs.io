@@ -4,6 +4,7 @@ import { render } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import Head from "../../components/Head.astro";
 import { docGroups } from "../../lib/docs";
+import { trail } from "../../lib/facts";
 import { LINKS, at } from "../../lib/site";
 export async function getStaticPaths() {
   const groups = await docGroups();
@@ -14,7 +15,7 @@ const { doc, groups, before, after } = Astro.props;
 const { Content, headings } = await render(doc);
 const parts = headings.filter((h) => h.depth === 2 || h.depth === 3);
 ---
-<Base title={doc.data.title} description={doc.data.description}>
+<Base title={`${doc.data.title} | RustMC docs`} description={doc.data.description} facts={trail([["Docs", "docs/"], [doc.data.title, `docs/${doc.id}/`]], Astro.site!)}>
   <main id="main">
   <Head title={doc.data.title} intro={doc.data.description} view="docs" at="50% 62%" low />
   <div class="page doc">

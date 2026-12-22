@@ -41,6 +41,7 @@ Thin plants on walls and mushrooms are left out.
 node pipeline/release.mjs                     # newest release, for Download
 python3 pipeline/sponsors.py                  # sponsors; needs the GitHub CLI
 python3 pipeline/textures.py                  # block textures
+python3 pipeline/icons.py                     # icons for tabs and search results
 pipeline/build_mesher.sh                      # tests and builds the WebAssembly
 blender -b -P "$PWD/pipeline/crab.py"         # the crab
 blender -b -P "$PWD/pipeline/render.py"       # page pictures (add -- --fast for drafts)
@@ -55,6 +56,10 @@ node tools/poster.mjs http://127.0.0.1:4400/ poster.png  # first picture
 To serve the site from a sub-folder, build with `SITE_BASE=/folder/`. When it is
 published, its address comes from Settings, Pages in this repository: after a
 change of the custom domain, run the `site` workflow once.
+
+Search engines get `sitemap.xml`, `robots.txt` and the facts in
+`site/src/lib/facts.ts`, all made by the build. `python3 tools/announce.py
+https://rustmc.in/` tells Bing and others about larger changes.
 
 The terrain scripts need `RUSTMC_DATA`: a folder with the reports of the official
 data generator in `vanilla-data/reports/` and the registry files a RustMC

@@ -10,7 +10,7 @@ const items = status.areas.flatMap((a) => a.items);
 const inline = (text: string) => (marked.parseInline(text) as string).replaceAll('href="docs/', `href="${at("docs/")}`);
 const works = items.filter((i) => i.works).length;
 ---
-<Base title="Progress" description="What works in RustMC, what is being built now and what is still to come.">
+<Base title="What works in RustMC so far" description="What works in RustMC, what is being built now and what is still to come.">
   <main id="main" data-pagefind-body>
     <Head title="Progress" view="progress" loop at="69% 45%" intro={status.stageText} />
     <div class="page">

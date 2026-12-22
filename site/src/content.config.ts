@@ -8,7 +8,7 @@ import { z } from "astro/zod";
 const generateId = ({ entry }: { entry: string }) => entry.replace(/\.md$/, "");
 const docs = defineCollection({
   loader: glob({ pattern: "*.md", generateId, base: "./src/content/docs" }),
-  schema: z.object({ title: z.string(), description: z.string(), order: z.number(), source: z.string(), group: z.string() }),
+  schema: z.object({ title: z.string(), description: z.string(), order: z.number(), source: z.string(), group: z.string(), changed: z.string() }),
 });
 const blog = defineCollection({
   loader: glob({ pattern: "*.md", generateId, base: "./src/content/blog" }),

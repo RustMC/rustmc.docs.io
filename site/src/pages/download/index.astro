@@ -12,7 +12,7 @@ const LIST = [
   { id: "windows", name: "Windows", file: windows, run: "rustmc-server.exe nogui", note: "For 64-bit PCs. Built and tested automatically; nobody has tried it by hand on Windows yet.", check: `certutil -hashfile ${windows.name} SHA256` },
 ];
 ---
-<Base title="Download" description="Download RustMC for Linux, Windows or Pterodactyl, for Minecraft Java Edition 26.3.">
+<Base title={`Download RustMC ${VERSION} for Linux, Windows and Pterodactyl`} description="Download RustMC for Linux, Windows or Pterodactyl, for Minecraft Java Edition 26.3.">
   <main id="main" data-pagefind-body>
     <Head title={`Download RustMC ${VERSION}`} view="download" loop at="50% 40%" intro="For Minecraft Java Edition 26.3. It is early: do not use it for a world you care about." />
     <div class="page">
