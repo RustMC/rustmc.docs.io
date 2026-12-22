@@ -5,6 +5,7 @@
  * worker owns the WebAssembly memory and posts finished vertex buffers.
  */
 import table from "./blocks.json";
+import { fetchFile } from "./common";
 import info from "./world.json";
 
 interface Mesher {
@@ -91,8 +92,8 @@ class Download {
   }
 
   private async read(url: string, options: RequestInit) {
-    const answer = await fetch(url, { ...options, signal: this.stop.signal });
-    if (!answer.ok || !answer.body) throw new Error(`${url}: ${answer.status}`);
+    const answer = await fetchFile(url, { ...options, signal: this.stop.signal });
+    if (!answer.body) throw new Error(`${url}: empty`);
     this.size = Number(answer.headers.get("content-length"));
     const counted = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
       transform: (piece, out) => {
@@ -150,7 +151,7 @@ async function download(url: string) {
 
 async function start(base: string, order: number[]) {
   const [code, packed] = await Promise.all([
-    fetch(base + "world/mesher.wasm").then((r) => r.arrayBuffer()),
+    fetchFile(base + "world/mesher.wasm").then((r) => r.arrayBuffer()),
     download(base + "world/world.bin.gz"),
   ]);
   // Some servers already unpack .gz files; look at the bytes to tell.

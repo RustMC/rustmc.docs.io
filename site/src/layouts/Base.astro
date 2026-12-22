@@ -120,10 +120,14 @@ const here = Astro.url.pathname;
         if (!asked) return list.replaceChildren();
         if (!list.childElementCount) say("Searching");
         let pages: any[];
+        // A page's text the host refuses is asked for once more, then left out; the others still show.
+        const read = (result: any) => result.data().catch(() => new Promise((done) => setTimeout(done, 500)).then(() => result.data()));
         try {
           const found = await (await load()).debouncedSearch(asked, {}, 120);
           if (!found) return; // Somebody typed on; that search answers.
-          pages = await Promise.all(found.results.slice(0, 8).map((r: any) => r.data()));
+          const texts = await Promise.allSettled(found.results.slice(0, 8).map(read));
+          pages = texts.flatMap((t) => (t.status === "fulfilled" ? [t.value] : []));
+          if (texts.length && !pages.length) throw new Error("no page's text came");
         } catch {
           return say("The search did not load. Check your connection, then type again.");
         }

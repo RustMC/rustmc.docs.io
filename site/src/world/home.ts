@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import status from "../data/status.json";
 import { addAnimals } from "./animals";
+import { fetchFile } from "./common";
 import { Crabs, floorBelow } from "./crabs";
 import { Director } from "./director";
 import { Engine, HALF, type Quality } from "./engine";
@@ -310,7 +311,7 @@ export function runHome() {
 
 /** Lays the block tiles out as one tall picture for the hotbar. */
 async function drawTiles(base: string, hud: HTMLElement) {
-  const data = new Uint8ClampedArray(await (await fetch(base + "world/textures.bin")).arrayBuffer());
+  const data = new Uint8ClampedArray(await (await fetchFile(base + "world/textures.bin")).arrayBuffer());
   for (let i = 0; i < data.length; i += 4)
     if (data[i + 3] === 128) {
       // Grass is stored grey; give it the colour of a plain.

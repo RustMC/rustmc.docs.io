@@ -5,6 +5,7 @@
 With a speed, all files together come no faster than that, like a slow line.
 With "unlucky" as the speed, the first request for the world crawls at 12 KB a
 second and the next one does not, like the unlucky connections of a real host.
+With "refusing", the first request for each file the scripts fetch gets a 503.
 """
 import sys
 import threading
@@ -14,8 +15,9 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 folder, port, base = Path(sys.argv[1]).resolve(), int((sys.argv[2:] or [4400])[0]), (sys.argv[3:] or ["/"])[0]
-unlucky, asked = (sys.argv[4:] or [0])[0] == "unlucky", set()
-speed = 12000 if unlucky else float((sys.argv[4:] or [0])[0]) * 1000
+mode, asked = (sys.argv[4:] or ["0"])[0], set()
+unlucky, refusing = mode == "unlucky", mode == "refusing"
+speed = 12000 if unlucky else 0 if refusing else float(mode) * 1000
 line, PIECE = threading.Lock(), 4096
 
 
@@ -23,6 +25,12 @@ class Handler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         clean = path.split("?")[0].split("#")[0]
         return super().translate_path("/" + clean.removeprefix(base) if clean.startswith(base) else "/404.html")
+
+    def do_GET(self):
+        if refusing and ("/world/" in self.path or "/fragment/" in self.path) and self.path not in asked:
+            asked.add(self.path)
+            return self.send_error(503)
+        super().do_GET()
 
     def copyfile(self, source, target):
         slow = speed and not (unlucky and (self.path in asked or not self.path.endswith("world.bin.gz")))
