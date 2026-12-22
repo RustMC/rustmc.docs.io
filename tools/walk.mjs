@@ -1,0 +1,35 @@
+// Tries the walk-around mode the way a visitor would and reports what happened.
+import { chromium, chrome } from "./chrome.mjs";
+const [url, dir] = process.argv.slice(2);
+const b = await chromium.launch({ executablePath: chrome, headless: true, args: ["--use-angle=default", "--ignore-gpu-blocklist", "--enable-gpu"] });
+const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+p.on("console", (m) => m.type() !== "debug" && console.log("[" + m.type() + "]", m.text().slice(0, 300)));
+p.on("pageerror", (e) => console.log("[pageerror]", e.stack.slice(0, 600)));
+await p.goto(url.replace(/#.*/, "") + "#debug"); // makes window.engine available
+await p.waitForSelector("[data-explore]:not([hidden])", { timeout: 25000 });
+await p.waitForTimeout(500);
+await p.click("[data-explore]");
+await p.waitForTimeout(1500);
+const where = () => p.evaluate(() => document.getElementById("where").textContent.split("\n")[0]);
+console.log("start", await where(), "locked", await p.evaluate(() => !!document.pointerLockElement));
+await p.screenshot({ path: `${dir}/w1.png` });
+await p.keyboard.down("w"); await p.waitForTimeout(1500); await p.keyboard.up("w");
+console.log("walked", await where());
+await p.keyboard.press("Space"); await p.waitForTimeout(120);
+console.log("jump", await where()); await p.waitForTimeout(700);
+await p.mouse.move(640, 360); await p.mouse.move(640, 700, { steps: 12 }); await p.waitForTimeout(250);
+const small = () => p.evaluate(() => { let n = 0; const b = window.engine.blocks; for (let i = 0; i < b.length; i++) n += b[i] ? 1 : 0; return n; });
+const before = await small();
+await p.screenshot({ path: `${dir}/w2.png` });
+await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(500);
+console.log("dug", (await small()) - before);
+await p.keyboard.press("6"); await p.mouse.move(640, 640, { steps: 4 }); await p.waitForTimeout(150);
+const mid = await small();
+await p.mouse.down({ button: "right" }); await p.mouse.up({ button: "right" }); await p.waitForTimeout(600);
+console.log("placed", (await small()) - mid, await where());
+await p.screenshot({ path: `${dir}/w3.png` });
+await p.keyboard.press("Escape"); await p.waitForTimeout(500);
+if (await p.evaluate(() => !!document.pointerLockElement)) await p.evaluate(() => document.exitPointerLock());
+await p.waitForTimeout(700);
+console.log("left", await p.evaluate(() => !document.documentElement.classList.contains("exploring")));
+await b.close();

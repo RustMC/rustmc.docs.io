@@ -1,6 +1,12 @@
-/public/
-/content/docs/
-/data/generated/
+# Working files of the scripts, and everything that is made again by a build.
+/.cache/
 /upstream/
-/content/updates/
-/static/generated/
+node_modules/
+target/
+__pycache__/
+/site/dist/
+/site/.astro/
+# Collected from the RustMC repository by pipeline/content.mjs.
+/site/src/content/docs/
+/site/src/data/status.json
+/site/src/data/updates.json

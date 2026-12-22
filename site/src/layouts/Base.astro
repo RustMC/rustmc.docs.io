@@ -1,0 +1,133 @@
+---
+// The frame around every page: head, top bar, search and footer.
+import "@fontsource/jersey-10/latin-400.css";
+import "@fontsource-variable/geologica/wght.css";
+import "../styles/site.css";
+import { LINKS, at } from "../lib/site";
+interface Props { title?: string; description?: string; image?: string; bare?: boolean }
+const {
+  title, bare = false, image = "views/share.webp",
+  description = "RustMC is a Minecraft Java Edition 26.3 server written from scratch in Rust.",
+} = Astro.props;
+const NAV = [["Docs", "docs/"], ["Progress", "progress/"], ["Blog", "blog/"], ["Updates", "updates/"], ["Testing", "tester/"], ["Download", "download/"]];
+const here = Astro.url.pathname;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title ? `${title} | RustMC` : "RustMC: a Minecraft server written in Rust"}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title ?? "RustMC"} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL(at(image), Astro.site)} />
+    <link rel="icon" href={at("crab.png")} type="image/png" />
+    <link rel="alternate" type="application/atom+xml" title="RustMC blog" href={at("blog/atom.xml")} />
+    <script is:inline>
+      document.documentElement.classList.add("js");
+      try { if (localStorage.getItem("sky") === "night") document.documentElement.dataset.sky = "night"; } catch {}
+    </script>
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+    <header class="bar">
+      <a class="home" href={at()}><img src={at("crab.png")} alt="" width="32" height="32" />RustMC</a>
+      <nav id="nav" aria-label="Main">
+        {NAV.map(([name, path]) => <a href={at(path)} aria-current={here.startsWith(at(path)) ? "page" : undefined}>{name}</a>)}
+        <a href={LINKS.repo}>GitHub</a>
+      </nav>
+      <button class="tool" id="find" type="button" aria-label="Search" title="Search (Ctrl K)">
+        <svg viewBox="0 0 12 12"><path d="M3 1h4v1H3zM2 2h1v1H2zM7 2h1v1H7zM1 3h1v4H1zM8 3h1v4H8zM2 7h1v1H2zM7 7h1v1H7zM3 8h4v1H3zM8 8h1v1H8zM9 9h1v1H9zM10 10h1v1h-1z" /></svg>
+      </button>
+      <button class="tool" id="sound" type="button" aria-label="Sound" aria-pressed="false" title="Sound" hidden>
+        <svg viewBox="0 0 12 12"><path d="M1 4h2v4H1zM3 3h1v6H3zM4 2h1v8H4zM5 1h1v10H5z" /><path class="waves" d="M7 4h1v4H7zM9 2h1v8H9z" /></svg>
+      </button>
+      <button class="tool" id="sky" type="button" aria-label="Night" aria-pressed="false" title="Day or night">
+        <svg viewBox="0 0 12 12"><path d="M3 3h6v6H3zM5 0h2v2H5zM5 10h2v2H5zM0 5h2v2H0zM10 5h2v2h-2zM1 1h1v1H1zM10 1h1v1h-1zM1 10h1v1H1zM10 10h1v1h-1z" /></svg>
+      </button>
+      <button class="tool menu" id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">
+        <svg viewBox="0 0 12 12"><path d="M1 2h10v2H1zM1 5h10v2H1zM1 8h10v2H1z" /></svg>
+      </button>
+    </header>
+    <dialog class="search slab" id="search" aria-label="Search the site">
+      <form method="dialog"><input type="search" placeholder="Search the docs and the blog" aria-label="Search" autocomplete="off" /></form>
+      <ul aria-live="polite"></ul>
+    </dialog>
+    <slot />
+    {!bare && (
+      <footer class="floor"><div class="page">
+        <div>
+          <p>RustMC is open source under the Apache 2.0 license. <a href={LINKS.site}>This site is open source too</a>.</p>
+          <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+        </div>
+        <ul>{NAV.map(([name, path]) => <li><a href={at(path)}>{name}</a></li>)}</ul>
+        <ul>
+          <li><a href={LINKS.repo}>GitHub</a></li><li><a href={LINKS.discord}>Discord</a></li>
+          <li><a href={at("sponsor/")}>Sponsor</a></li><li><a href={at("docs/security/")}>Report a security problem</a></li>
+        </ul>
+      </div></footer>
+    )}
+    <script>
+      const root = document.documentElement;
+      const sky = document.getElementById("sky")!;
+      const showSky = () => sky.setAttribute("aria-pressed", String(root.dataset.sky === "night"));
+      showSky();
+      sky.addEventListener("click", () => {
+        const night = root.dataset.sky !== "night";
+        if (night) root.dataset.sky = "night"; else delete root.dataset.sky;
+        try { localStorage.setItem("sky", night ? "night" : "day"); } catch {}
+        showSky();
+        document.dispatchEvent(new CustomEvent("sky", { detail: night }));
+      });
+      const menu = document.getElementById("menu")!;
+      menu.addEventListener("click", () => {
+        const open = menu.closest(".bar")!.classList.toggle("open");
+        menu.setAttribute("aria-expanded", String(open));
+      });
+
+      /* Search runs on an index that Pagefind writes when the site is built. */
+      const dialog = document.getElementById("search") as HTMLDialogElement;
+      const input = dialog.querySelector("input")!, list = dialog.querySelector("ul")!;
+      let finder: any = null;
+      const open = async () => {
+        dialog.showModal();
+        input.focus();
+        if (finder) return;
+        try {
+          finder = await import(/* @vite-ignore */ import.meta.env.BASE_URL.replace(/\/?$/, "/") + "pagefind/pagefind.js");
+        } catch {
+          list.innerHTML = "<li>Search works in the built site. Run <code>npm run build</code> first.</li>";
+        }
+      };
+      document.getElementById("find")!.addEventListener("click", open);
+      document.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); open(); }
+      });
+      dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+      dialog.querySelector("form")!.addEventListener("submit", (e) => {
+        e.preventDefault();
+        list.querySelector("a")?.click();
+      });
+      input.addEventListener("input", async () => {
+        const asked = input.value.trim();
+        if (!finder || !asked) { if (finder) list.replaceChildren(); return; }
+        const found = await finder.debouncedSearch(asked, {}, 120);
+        if (!found) return;
+        const pages = await Promise.all(found.results.slice(0, 8).map((r: any) => r.data()));
+        if (input.value.trim() !== asked) return;
+        list.replaceChildren(...pages.map((page: any) => {
+          const item = document.createElement("li"), link = document.createElement("a"), name = document.createElement("strong"), text = document.createElement("span");
+          link.href = page.url;
+          name.textContent = page.meta.title;
+          text.innerHTML = page.excerpt; // Pagefind escapes this; it only adds <mark>.
+          link.append(name, text);
+          item.append(link);
+          return item;
+        }));
+        if (!pages.length) list.innerHTML = "<li>Nothing found. Try a shorter word.</li>";
+      });
+    </script>
+  </body>
+</html>

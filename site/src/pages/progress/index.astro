@@ -1,0 +1,79 @@
+---
+// What works and what is missing, line by line, from the project's STAGE.md.
+import { marked } from "marked";
+import Base from "../../layouts/Base.astro";
+import Head from "../../components/Head.astro";
+import status from "../../data/status.json";
+import { LINKS, at } from "../../lib/site";
+const items = status.areas.flatMap((a) => a.items);
+// The texts link to docs from the site's root.
+const inline = (text: string) => (marked.parseInline(text) as string).replaceAll('href="docs/', `href="${at("docs/")}`);
+const works = items.filter((i) => i.works).length;
+---
+<Base title="Progress" description="What works in RustMC, what is being built now and what is still to come.">
+  <main id="main" data-pagefind-body>
+    <Head title="Progress" view="progress" loop at="69% 45%" intro={status.stageText} />
+    <div class="page">
+      <h2>The plan, step by step</h2>
+      <ol class="path">{status.steps.map((s) => <li class={s.state}><i></i><strong>{s.name}</strong><span>{s.note}</span></li>)}</ol>
+
+      <div class="row">
+        <h2>{works} of {items.length} things work</h2>
+        <div class="keys" role="group" aria-label="Show">
+          <button class="key small" type="button" data-show="all" aria-pressed="true">Everything</button>
+          <button class="key small" type="button" data-show="yes" aria-pressed="false">What works</button>
+          <button class="key small" type="button" data-show="no" aria-pressed="false">What is missing</button>
+        </div>
+      </div>
+      <div class="areas">
+        {status.areas.map((a) => (
+          <section>
+            <h3>{a.title}</h3>
+            <p class="count">{a.items.filter((i) => i.works).length} of {a.items.length}</p>
+            <ul>{a.items.map((i) => (
+              <li data-works={i.works ? "yes" : "no"}><b>{i.works ? "Works:" : "Missing:"}</b><span set:html={inline(i.text)} /></li>
+            ))}</ul>
+          </section>
+        ))}
+      </div>
+      <p>This list is <a href={`${LINKS.repo}/blob/main/docs/STAGE.md`}>docs/STAGE.md</a> in the RustMC repository, as of {status.updated}. Known problems are in <a href={LINKS.issues}>the issues</a>. <a href={at("docs/parity/")}>How close each feature is to the official server</a></p>
+    </div>
+  </main>
+</Base>
+<script>
+  const keys = document.querySelectorAll<HTMLButtonElement>("[data-show]");
+  keys.forEach((key) => key.addEventListener("click", () => {
+    const show = key.dataset.show;
+    keys.forEach((k) => k.setAttribute("aria-pressed", String(k === key)));
+    document.querySelectorAll<HTMLElement>("[data-works]").forEach((li) => (li.hidden = show !== "all" && li.dataset.works !== show));
+  }));
+</script>
+<style>
+  /* The plan is a row of copper blocks: done ones have their full patina. */
+  .path { list-style: none; margin: 0 0 4rem; padding: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0 1.1rem; }
+  .path li { line-height: 1.35; font-size: .95rem; position: relative; }
+  .path i { display: block; aspect-ratio: 1; margin-bottom: .8rem; image-rendering: pixelated; }
+  .path .done i { background: #4e9f86; box-shadow: inset 8px 8px 0 #7fcab4, inset -8px -8px 0 #337362; }
+  .path .doing i { background: linear-gradient(#4e9f86 0 42%, #c76d4c 42%); box-shadow: inset 8px 8px 0 rgb(255 255 255 / .28), inset -8px -8px 0 rgb(0 0 0 / .2); }
+  .path .planned i { box-shadow: inset 0 0 0 6px var(--empty); }
+  .path strong { display: block; }
+  .path span { color: var(--soft); }
+  .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 2rem; }
+  .row h2 { margin: 0; }
+  .areas { columns: 2; column-gap: 4rem; margin: 1.5rem 0 3rem; }
+  .areas section { break-inside: avoid; position: relative; padding: 1.2rem 0 1.4rem; border-top: 6px solid var(--calcite-dim); }
+  .areas h3 { margin: 0 0 .6rem; }
+  .count { position: absolute; right: 0; top: 1.2rem; margin: 0; color: var(--soft); }
+  .areas ul { list-style: none; margin: 0; padding: 0; }
+  .areas li { position: relative; padding: .32rem 0 .32rem 2.1rem; line-height: 1.45; }
+  .areas li::before { content: ""; position: absolute; left: 0; top: .5rem; width: 18px; height: 18px; box-shadow: inset 0 0 0 3px var(--empty); }
+  .areas li[data-works="yes"]::before { background: #4e9f86; box-shadow: inset 3px 3px 0 #7fcab4, inset -3px -3px 0 #337362; }
+  .areas b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (max-width: 1000px) { .path { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem 1.1rem; } }
+  @media (max-width: 760px) {
+    .areas { columns: 1; }
+    .path { grid-template-columns: 1fr; gap: .9rem; }
+    .path li { display: grid; grid-template-columns: 44px 1fr; column-gap: 1rem; }
+    .path i { grid-row: span 2; width: 44px; margin: 0; }
+  }
+</style>
