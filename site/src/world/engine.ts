@@ -7,7 +7,7 @@
  * are centred on the world, so the cut face people scroll down is at z = 200.
  */
 import * as THREE from "three";
-import { randomFrom } from "./common";
+import { fetchFile, randomFrom } from "./common";
 import table from "./blocks.json";
 import info from "./world.json";
 import type { ChunkMesh, Reply, Request } from "./worker";
@@ -216,8 +216,7 @@ export class Engine {
   }
 
   private async loadTiles(base: string) {
-    const response = await fetch(base + "world/textures.bin");
-    if (!response.ok) throw new Error(`textures.bin: ${response.status}`);
+    const response = await fetchFile(base + "world/textures.bin");
     const tiles = new THREE.DataArrayTexture(new Uint8Array(await response.arrayBuffer()), 16, 16, table.layers);
     tiles.colorSpace = THREE.SRGBColorSpace;
     tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;

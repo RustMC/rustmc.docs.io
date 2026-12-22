@@ -6,7 +6,7 @@
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { blockId } from "./common";
+import { blockId, fetchFile } from "./common";
 import table from "./blocks.json";
 import info from "./world.json";
 import { ACROSS, type Engine, HALF } from "./engine";
@@ -68,7 +68,8 @@ export class Crabs {
   }
 
   async load(base: string) {
-    const gltf = await new GLTFLoader().loadAsync(base + "world/crab.glb");
+    const file = await fetchFile(base + "world/crab.glb");
+    const gltf = await new GLTFLoader().parseAsync(await file.arrayBuffer(), base + "world/");
     this.model = gltf.scene;
     this.clips = gltf.animations;
     gltf.scene.traverse((o) => {
