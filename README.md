@@ -45,6 +45,9 @@ Thin plants on walls and mushrooms are left out.
 - A device that cannot keep up at the lowest level gets the still picture.
 - Phones and upright tablets have camera views of their own (`tall`, `across`
   and `up` in `site/src/world/director.ts`): first the picture, then the card.
+- Phones and tablets leave out the loading box, the loading race, the chunk
+  stages and the sun slider (one `@media` rule in `site/src/pages/index.astro`).
+  They show the still picture until the whole world is ready.
 
 TODO: walking around needs a keyboard and a mouse; phones only get the flight.
 

@@ -39,7 +39,7 @@ export class Stages {
   }
 
   prepare() {
-    if (!this.engine.blocks) return;
+    if (this.ready || !this.engine.blocks) return;
     const stone = blockId("stone"), deepslate = blockId("deepslate");
     // What decoration adds: ores, trees and plants.
     const before = table.blocks.map((b, i) =>

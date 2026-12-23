@@ -34,6 +34,8 @@ console.log(size, JSON.stringify(await p.evaluate(async () => {
 })));
 let n = 10;
 for (const [id, at, wait] of [["hero", 0, 900], ["world-made", 0, 900], ["race", 0.5, 9800], ["stages", 0.15, 1100], ["stages", 0.95, 1100], ["works", 0, 900], ["plan", 0, 900], ["start", 0, 900], ["end", 0, 900], ["end", 1, 900]]) {
+  // Phones leave some sections out.
+  if (!await p.locator("#" + id).isVisible()) continue;
   await p.evaluate(([id, at]) => {
     const s = document.getElementById(id), r = s.getBoundingClientRect();
     scrollTo({ top: scrollY + r.top + (r.height - innerHeight) * at, behavior: "instant" });
