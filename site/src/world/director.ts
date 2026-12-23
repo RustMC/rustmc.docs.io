@@ -39,7 +39,7 @@ export const SCENES: Record<string, Scene> = {
   },
   works: (p) => ({ from: [lerp(-80, -92, p), lerp(56, 30, p), 294], to: [lerp(-84, -96, p), lerp(46, 24, p), 200], fov: 46, shift: [-0.17, 0] }),
   plan: (p) => ({ from: [lerp(112, 122, p), lerp(2, -26, p), 270], to: [lerp(124, 128, p), lerp(-7, -36, p), 190], fov: 46, shift: [0.2, 0] }),
-  start: (p) => ({ from: [lerp(-92, -100, p), lerp(-30, -38, p), 258], to: [lerp(-104, -110, p), lerp(-33, -37, p), 196], fov: 46, shift: [-0.2, 0] }),
+  start: (p) => ({ from: [lerp(-92, -100, p), lerp(-30, -38, p), 258], to: [lerp(-104, -110, p), lerp(-33, -37, p), 196], fov: 46, shift: [-0.2, 0], tall: { from: [122, -38, 226], to: [123, -44, 190] } }),
   end: (_, t) => ({ from: [-130 + Math.sin(t * 0.08) * 8, -112, 392], to: [0, -6, 110], fov: 44, shift: [0, 0.12], tall: { from: [-60 + Math.sin(t * 0.08) * 8, 30, 420], to: [0, 6, 110] }, across: 330 }),
 };
 
@@ -63,7 +63,8 @@ export class Director {
   }
 
   measure() {
-    this.sections = this.elements.map((e) => ({ name: e.dataset.scene!, top: e.getBoundingClientRect().top + scrollY, height: e.offsetHeight }));
+    // Phones leave some sections out; the camera goes straight on to the next.
+    this.sections = this.elements.filter((e) => e.offsetHeight > 0).map((e) => ({ name: e.dataset.scene!, top: e.getBoundingClientRect().top + scrollY, height: e.offsetHeight }));
   }
 
   private pose(index: number, focus: number, time: number) {

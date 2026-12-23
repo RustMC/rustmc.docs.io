@@ -105,6 +105,8 @@ export class Engine {
   time = 0;
   /** True while race.ts decides which chunks are visible. */
   revealHeld = false;
+  /** Chunks rise into place as they arrive. Off where the page shows the world only when it is whole. */
+  rising = true;
   onFrame: ((dt: number, time: number) => void)[] = [];
   onChunks: ((loaded: number, total: number) => void) | null = null;
   onComing: ((part: number) => void) | null = null;
@@ -652,7 +654,7 @@ export class Engine {
     }
     if (!this.revealHeld) {
       for (let i = 0; i < this.reveal.length; i++) {
-        const since = this.arrived[i] ? Math.min(1, (this.time - this.arrived[i]) / 0.7) : 0;
+        const since = !this.arrived[i] ? 0 : this.rising ? Math.min(1, (this.time - this.arrived[i]) / 0.7) : 1;
         this.reveal[i] = since === 0 ? 0 : 1 - (1 - since) ** 3;
       }
     }

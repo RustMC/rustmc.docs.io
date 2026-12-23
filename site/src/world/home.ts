@@ -22,6 +22,8 @@ import info from "./world.json";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const seconds = (text: string) => parseFloat(text);
+/** Whether the style sheet leaves an element on the page at this size. */
+const shown = (element: HTMLElement) => element.getClientRects().length > 0;
 
 export function runHome() {
   const root = document.documentElement;
@@ -95,6 +97,8 @@ export function runHome() {
     return fail(String(error));
   }
   engine.onLevel = remember;
+  // Phones and tablets show no loading: the picture stays until the world is whole.
+  engine.rising = shown(loading);
   engine.onFail = (reason) => {
     engine.stop();
     if (explorer.active) explorer.leave();
@@ -127,12 +131,13 @@ export function runHome() {
   engine.onComing = (part) => show("Fetching the world", part, `${Math.round(part * 100)}%`);
   engine.onChunks = (loaded, total) => {
     show("Loading chunks", loaded / total, `${loaded} of ${total}`);
-    if (loaded > 40) root.classList.add("live");
+    if (loaded > 40 && engine.rising) root.classList.add("live");
   };
   engine.onReady = ({ lightMs, meshMs }) => {
+    root.classList.add("live");
     loading.classList.add("over");
     $("meshed").textContent = `Rust draws this page too: a small Rust program lit these blocks in ${(lightMs / 1000).toFixed(1)} s and found the faces to show in ${(meshMs / 1000).toFixed(1)} s, just now, in your browser.`;
-    stages.prepare();
+    prepareStages();
     if (!still) addLife(engine);
     addAnimals(engine);
     document.querySelectorAll<HTMLElement>("[data-flight]").forEach((b) => (b.hidden = false));
@@ -140,6 +145,9 @@ export function runHome() {
     if (!phone) document.querySelectorAll<HTMLElement>("[data-explore]").forEach((b) => (b.hidden = false));
     crabs.load(base).then(settle).catch((e) => console.warn("no crabs:", e));
   };
+
+  /** Only where the section is on the page: phones leave it out, a wider window can bring it back. */
+  const prepareStages = () => shown($("stages")) && stages.prepare();
 
   /** Puts the crabs where the camera will find them. */
   function settle() {
@@ -210,10 +218,10 @@ export function runHome() {
 
     const step = director.scene === "stages" ? director.progress * 4 : director.scene === "race" ? 0 : 3.99;
     stages.show(away() ? 0 : weight("stages"), step, dt);
-    const shown = Math.min(3, Math.floor(step));
-    if (shown !== lastStep) {
-      lastStep = shown;
-      steps.forEach((s, i) => s.classList.toggle("now", i === shown));
+    const current = Math.min(3, Math.floor(step));
+    if (current !== lastStep) {
+      lastStep = current;
+      steps.forEach((s, i) => s.classList.toggle("now", i === current));
     }
 
     const under = engine.camera.position.y < 40 ? 1 : 0;
@@ -299,6 +307,7 @@ export function runHome() {
   addEventListener("resize", () => {
     engine.resize();
     director.measure();
+    prepareStages();
   });
   new ResizeObserver(() => director.measure()).observe(document.body);
   rest = (resting) => {
